@@ -1,29 +1,51 @@
-# Le jeu de Mathilde
+# Les Tilleuls : le jeu de Mathilde
 
-Projet de jeu de simulation pour navigateur. Le cahier des charges et les mécaniques seront définis à partir des exigences de Mathilde.
+Prototype expérimental de simulation de vie pour navigateur, conçu à partir du cahier des charges de Mathilde. Il s'agit d'une **première tranche jouable** et non du jeu final : la ville ouverte réaliste, les constructions détaillées, les générations et les comportements sociaux complexes restent à développer.
 
-## État
+## Jouer
 
-Cette version est un **socle technique**, et non un jeu jouable : page d'accueil Vite, API Vercel et connexion serveur à Neon.
+Site de production : https://mathilde-simulation.vercel.app
 
-- Production : https://mathilde-simulation.vercel.app
-- Test API / PostgreSQL : https://mathilde-simulation.vercel.app/api/health
-- Vercel Project ID : `prj_UjBeCvPY5O71MfcAuE3NLsH0MVcL`
-- Neon Project ID : `still-water-50057253`
-- Neon database : `mathilde_simulation`
+Sur ordinateur :
+- **Cliquez au sol** pour déplacer Léa.
+- **Faites glisser** sur la scène pour tourner la caméra ; utilisez la molette pour zoomer.
+- **Cliquez sur un voisin** ou sur son nom à droite, puis choisissez « Discuter » : Léa se rapproche de lui et les relations ainsi que les souvenirs évoluent.
+- Observez les trois voisins autonomes, qui se déplacent et cherchent à satisfaire des besoins simples.
+- Réglez la simulation sur **Pause**, **1×** ou **3×**.
+- **Sauvegarder** conserve la partie dans le navigateur ; l'enregistrement automatique intervient toutes les quinze secondes.
 
-## Développement
+Les besoins, la durée simulée, les relations et les événements affichés sont dérivés de l'état réel du moteur src/simulation.js.
 
-```bash
-npm install
-npm run dev
-npm run build
-```
+## Développer
 
-L'API `/api/health` fonctionne dans l'environnement Vercel si la variable privée `DATABASE_URL` est définie. Ne jamais placer cette variable dans le JavaScript du navigateur.
+Commandes : npm install ; npm run dev ; npm run test ; npm run build.
 
-## Traçabilité Ralph Loop
+La construction de production exécute les tests Node du moteur, puis Vite.
 
-La base Neon contient les tables : `project_config`, `source_requirements`, `requirements`, `acceptance_criteria`, `development_cycles`, `phase_events`, `planned_actions`, `executed_actions`, `test_results`, `issues`, `decisions`, `artifacts`, `project_checkpoints`, `cycle_leases`.
+- src/simulation.js : simulation déterministe testable, sans dépendance au rendu
+- src/world3d.js : scène Three.js et interactions souris
+- src/main.js : interface, boucle d'animation, sauvegarde locale
+- src/style.css : présentation responsive
+- test/simulation.test.js : tests du noyau
 
-Le code du jeu se trouve dans ce dépôt public. L'historique des décisions et des tests se trouve dans Neon. Les secrets ne sont jamais publiés dans le dépôt.
+## Limites de cette version
+
+- Les bâtiments sont des éléments géométriques sans intérieur visitable.
+- Les avatars restent très stylisés ; la 3D réaliste constitue un objectif, pas une réussite actuelle.
+- Les trajectoires ignorent encore les collisions avec les maisons ; une navigation adaptée est nécessaire.
+- Les souvenirs sont stockés mais n'influencent pas encore les choix de l'IA.
+- Les interactions sociales et les besoins restent simplifiés.
+- Il n'y a pas de maladie, de système familial, de création de bâtiments ou de monde vaste.
+- La sauvegarde en localStorage n'est pas partagée entre appareils.
+
+## Services
+
+- Vercel : prj_UjBeCvPY5O71MfcAuE3NLsH0MVcL
+- Neon : projet still-water-50057253, base mathilde_simulation
+- Vérification serveur PostgreSQL : https://mathilde-simulation.vercel.app/api/health
+
+La base Neon héberge la mémoire de l'équipe de développement et les critères de Mathilde. La simulation jouable se sauvegarde actuellement **localement** dans le navigateur, et non dans Neon. La variable privée DATABASE_URL doit rester côté serveur.
+
+## Ralph Loop
+
+Une activation = un rôle unique : **Stratège → Développeur → Inspecteur**, sur des activations distinctes. Les missions, commits, rapports et transmissions sont archivés dans Neon ; la progression est déterminée par les tours validés dans agent_turns.
