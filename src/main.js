@@ -1,2 +1,198 @@
 import './style.css';
-document.querySelector('#app').innerHTML = `<div class="shell"><p class="eyebrow">MATHILDE · SIMULATION</p><h1>Un univers à inventer.</h1><p class="intro">Le projet technique est initialisé. Les mécaniques du jeu seront conçues à partir du cahier des charges de Mathilde.</p><div class="status"><span class="dot"></span><span>Développement en préparation</span></div><section class="grid" aria-label="État du projet"><article><span>01</span><strong>Concevoir</strong><p>Définir l'univers et les règles de simulation.</p></article><article><span>02</span><strong>Développer</strong><p>Créer une version réellement jouable dans le navigateur.</p></article><article><span>03</span><strong>Vérifier</strong><p>Tester les critères et corriger les défauts constatés.</p></article></section><footer>Première mise en ligne technique · Aucun gameplay implémenté</footer></div>`;
+import {
+  RESIDENTS, makeWorld, worldFromJSON, worldToJSON, tickWorld,
+  resident, talkTo, moveResident, chooseSpeed, relationshipKey
+} from './simulation.js';
+import { createNeighborhood } from './world3d.js';
+
+const SAVE_KEY = 'mathilde_les_tilleuls_v1';
+let savedData = null;
+try { savedData = window.localStorage.getItem(SAVE_KEY); } catch { /* private browsing */ }
+const world = savedData ? worldFromJSON(savedData) : makeWorld();
+const player = () => resident(world, 'lea');
+const peopleById = Object.fromEntries(RESIDENTS.map(p => [p.id, p]));
+let openNeighbor = null;
+let toastTimeout = null;
+let lastSavedAt = 0;
+const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, c => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[c]);
+const root = document.querySelector('#app');
+
+root.innerHTML = [
+  '<div class="game-shell">',
+  '<div id="viewport" class="viewport" aria-label="Quartier interactif en trois dimensions"></div>',
+  '<div class="vignette" aria-hidden="true"></div>',
+  '<header class="topbar panel">',
+  '  <div class="brand"><div class="brand-mark">M<span>·</span></div><div><div class="brand-over">SIMULATION DE VIE <span>/ EXPÉRIENCE 01</span></div><strong>Les Tilleuls</strong></div></div>',
+  '  <div class="top-meta"><span class="live"><span class="live-dot"></span> PROTOTYPE JOUABLE</span>',
+  '    <span class="clock" id="clock" data-testid="clock">LUNDI · 09:00</span>',
+  '    <div class="speed-controls" aria-label="Vitesse de simulation"><button type="button" data-speed="0" aria-label="Pause">Ⅱ</button><button type="button" data-speed="1" class="active" aria-label="Vitesse normale">1×</button><button type="button" data-speed="3" aria-label="Vitesse rapide">3×</button></div>',
+  '  </div>',
+  '</header>',
+  '<aside class="left-panel panel" aria-label="Informations du personnage">',
+  '  <div class="topline"><span class="caps">VOTRE FOYER</span><span class="corner-icon">⌂</span></div>',
+  '  <div class="identity"><div class="avatar" aria-hidden="true">L</div><div><div class="mini">PERSONNAGE PRINCIPAL</div><h1>Léa Martin</h1><p class="muted">Curieuse · Aux Tilleuls</p></div></div>',
+  '  <div class="separator"></div><div class="caps section-heading">SES BESOINS <span class="faint">/ EN DIRECT</span></div>',
+  '  <div id="needs" data-testid="needs"></div>',
+  '  <div class="separator"></div><div class="caps section-heading">EN CE MOMENT</div>',
+  '  <div class="activity" id="player-activity"></div>',
+  '  <div class="separator"></div><div class="caps section-heading">SES SOUVENIRS</div>',
+  '  <div class="memories" id="memories"></div>',
+  '  <button type="button" class="save-button" id="save-game">◈ &nbsp; Sauvegarder la partie</button>',
+  '  <div class="save-note" id="save-note" aria-live="polite"></div>',
+  '</aside>',
+  '<aside class="right-panel panel" aria-label="Vie du quartier">',
+  '  <div class="caps section-heading section-between">VIE DU QUARTIER <span class="feed-beacon">● EN DIRECT</span></div>',
+  '  <div id="feed" class="feed" data-testid="feed"></div>',
+  '  <div class="separator"></div><div class="caps section-heading">VOS VOISINS</div>',
+  '  <div id="neighbors" class="neighbors" data-testid="neighbors"></div>',
+  '  <div id="person-actions" class="person-actions" hidden></div>',
+  '</aside>',
+  '<div class="instructions panel"><span class="hint-dot">◉</span><span><b>Cliquez</b> pour déplacer Léa</span><span class="instruction-sep">·</span><span><b>Glissez</b> pour orienter la caméra</span><span class="instruction-sep">·</span><span><b>Molette</b> pour zoomer</span></div>',
+  '<div class="credit">LES TILLEULS · TRANCHE EXPÉRIMENTALE · MAISONS NON VISITABLES</div>',
+  '<div id="toast" class="toast" role="status" aria-live="polite"></div>',
+  '<div id="render-fallback" class="render-fallback" role="alert" hidden>Ce navigateur ne permet pas de lancer la scène 3D. Essayez un ordinateur avec WebGL activé. Les commandes de simulation restent accessibles.</div>',
+  '</div>'
+].join('');
+
+const $ = id => document.getElementById(id);
+function notify(message){
+  const box = $('toast');
+  box.textContent = message;
+  box.classList.add('visible');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => box.classList.remove('visible'), 2600);
+}
+function formatTime(minutes) {
+  const d = Math.max(0, Math.floor(minutes));
+  const day = ['LUNDI','MARDI','MERCREDI','JEUDI','VENDREDI','SAMEDI','DIMANCHE'][Math.floor(d / 1440) % 7];
+  return day + ' · ' + String(Math.floor(d / 60) % 24).padStart(2,'0') + ':' + String(d % 60).padStart(2,'0');
+}
+function needRow(icon,label,value,tone) {
+  const v = Math.max(0,Math.min(100,Number(value)||0));
+  return '<div class="need"><div class="need-line"><span>' + icon + ' ' + label + '</span><strong>' + Math.floor(v) + '%</strong></div><div class="need-track"><div class="need-fill ' + tone + '" style="width:' + v + '%"></div></div></div>';
+}
+function updateUI() {
+  $('clock').textContent = formatTime(world.minute);
+  $('needs').innerHTML = needRow('◌','Faim',player().hunger,'hunger') +
+    needRow('☼','Énergie',player().energy,'energy') +
+    needRow('♡','Vie sociale',player().social,'social');
+  $('player-activity').textContent = player().activity;
+  $('memories').innerHTML = player().memories.length
+    ? player().memories.slice(0,3).map(m => '<div class="memory">✧ ' + escapeHtml(m.text) + '</div>').join('')
+    : '<div class="empty-note">Les souvenirs de Léa apparaîtront ici.</div>';
+  $('feed').innerHTML = world.events.slice(0,5).map((e,i) =>
+    '<div class="feed-item"><span class="feed-line"></span><span class="feed-time">' + escapeHtml(formatTime(e.minute).split(' · ')[1]) +
+    '</span><p>' + escapeHtml(e.text) + '</p></div>'
+  ).join('');
+  $('neighbors').innerHTML = RESIDENTS.filter(p => p.id !== 'lea').map(p => {
+    const actor = resident(world,p.id);
+    const relation = Math.floor(world.relations[relationshipKey('lea',p.id)] ?? 10);
+    return '<button type="button" class="neighbor ' + (openNeighbor===p.id?'neighbor-selected':'') +
+      '" data-person="' + p.id + '" aria-label="Voir et parler avec ' + escapeHtml(p.name) + '">' +
+      '<span class="neighbor-avatar" style="--person-color:' + p.color + '">' + escapeHtml(p.name.slice(0,1)) + '</span>' +
+      '<span class="neighbor-body"><strong>' + escapeHtml(p.name) + '</strong><small>' + escapeHtml(actor.activity) + '</small></span>' +
+      '<span class="relation">♡ ' + relation + '</span></button>';
+  }).join('');
+  const active = $('person-actions');
+  if (openNeighbor && peopleById[openNeighbor]) {
+    const p = peopleById[openNeighbor];
+    const current = resident(world,openNeighbor);
+    active.hidden = false;
+    active.innerHTML = '<div class="person-action-heading"><strong>' + escapeHtml(p.name) + '</strong><button type="button" class="close-action" id="close-person" aria-label="Fermer">×</button></div>' +
+      '<div class="person-subtitle">' + escapeHtml(p.personality) + ' · ' + escapeHtml(current.activity) + '</div>' +
+      '<button class="talk-button" type="button" id="talk-neighbor">♡ &nbsp; Discuter avec ' + escapeHtml(p.name) + '</button>';
+  } else {
+    active.hidden = true;
+    active.innerHTML = '';
+  }
+  for(const button of document.querySelectorAll('[data-speed]'))
+    button.classList.toggle('active',Number(button.dataset.speed)===world.speed);
+}
+function saveGame({silent=false}={}){
+  try {
+    window.localStorage.setItem(SAVE_KEY,worldToJSON(world));
+    lastSavedAt=performance.now();
+    if(!silent){
+      $('save-note').textContent = 'Partie sauvegardée sur cet ordinateur';
+      notify('Votre quartier a été sauvegardé.');
+    }
+    return true;
+  } catch {
+    if(!silent){
+      $('save-note').textContent = 'Sauvegarde locale indisponible sur ce navigateur';
+      notify('Sauvegarde locale indisponible.');
+    }
+    return false;
+  }
+}
+function selectNeighbor(id) {
+  if(id === 'lea'){
+    notify('Léa est votre personnage principal.');
+    return;
+  }
+  if(!peopleById[id])return;
+  openNeighbor=id;
+  updateUI();
+}
+$('neighbors').addEventListener('click',e=>{
+  const button=e.target.closest('[data-person]');
+  if(button)selectNeighbor(button.dataset.person);
+});
+$('person-actions').addEventListener('click',e=>{
+  if(e.target.closest('#close-person')) {
+    openNeighbor=null;
+    updateUI();
+    return;
+  }
+  if(e.target.closest('#talk-neighbor') && openNeighbor) {
+    const friend=peopleById[openNeighbor];
+    if(talkTo(world,'lea',openNeighbor)) {
+      notify('Léa se dirige vers ' + friend.name + ' pour discuter.');
+      openNeighbor=null;
+      updateUI();
+    }
+  }
+});
+$('save-game').addEventListener('click',()=>saveGame());
+document.querySelectorAll('[data-speed]').forEach(button=>button.addEventListener('click',()=>{
+  chooseSpeed(world,Number(button.dataset.speed));
+  updateUI();
+  notify(world.speed===0?'Simulation en pause':('Vitesse : '+world.speed+'×'));
+}));
+document.title='Les Tilleuls · Le jeu de Mathilde';
+let view;
+try {
+  view=createNeighborhood($('viewport'),world,{
+    onGround(x,z){
+      moveResident(world,'lea',x,z);
+      openNeighbor=null;
+      updateUI();
+    },
+    onPerson(id){ selectNeighbor(id); }
+  });
+} catch(error) {
+  console.error('Échec du rendu 3D :',error);
+  $('render-fallback').hidden=false;
+}
+updateUI();
+if(savedData) $('save-note').textContent='Sauvegarde locale chargée';
+else $('save-note').textContent='Nouvelle partie · Sauvegarde locale';
+let previous=performance.now();
+let lastUi=0;
+function frame(now) {
+  const delta=Math.min(Math.max(0,(now-previous)/1000),.1);
+  previous=now;
+  if(world.speed>0) tickWorld(world,delta * world.speed);
+  if(view)view.draw();
+  if(now-lastUi>260) {updateUI();lastUi=now;}
+  if(now-lastSavedAt>15000)saveGame({silent:true});
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.addEventListener('pagehide',()=>saveGame({silent:true}));
+window.__mathildeDebug=Object.freeze({
+  getWorld:()=>JSON.parse(worldToJSON(world)),
+  version:'0.2.0'
+});
