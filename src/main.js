@@ -86,26 +86,45 @@ function updateUI() {
     '<div class="feed-item"><span class="feed-line"></span><span class="feed-time">' + escapeHtml(formatTime(e.minute).split(' · ')[1]) +
     '</span><p>' + escapeHtml(e.text) + '</p></div>'
   ).join('');
-  $('neighbors').innerHTML = RESIDENTS.filter(p => p.id !== 'lea').map(p => {
+  // Keep interactive DOM nodes stable. Re-creating them every frame breaks clicks.
+  const neighborsElement = $('neighbors');
+  for(const p of RESIDENTS.filter(p => p.id !== 'lea')) {
     const actor = resident(world,p.id);
     const relation = Math.floor(world.relations[relationshipKey('lea',p.id)] ?? 10);
-    return '<button type="button" class="neighbor ' + (openNeighbor===p.id?'neighbor-selected':'') +
-      '" data-person="' + p.id + '" aria-label="Voir et parler avec ' + escapeHtml(p.name) + '">' +
-      '<span class="neighbor-avatar" style="--person-color:' + p.color + '">' + escapeHtml(p.name.slice(0,1)) + '</span>' +
-      '<span class="neighbor-body"><strong>' + escapeHtml(p.name) + '</strong><small>' + escapeHtml(actor.activity) + '</small></span>' +
-      '<span class="relation">♡ ' + relation + '</span></button>';
-  }).join('');
+    let button = neighborsElement.querySelector('[data-person="' + p.id + '"]');
+    if(!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'neighbor';
+      button.dataset.person = p.id;
+      button.setAttribute('aria-label','Voir et parler avec ' + p.name);
+      button.innerHTML = '<span class="neighbor-avatar" style="--person-color:' + p.color + '">' + escapeHtml(p.name.slice(0,1)) + '</span>' +
+        '<span class="neighbor-body"><strong>' + escapeHtml(p.name) + '</strong><small></small></span><span class="relation"></span>';
+      neighborsElement.appendChild(button);
+    }
+    button.classList.toggle('neighbor-selected',openNeighbor===p.id);
+    button.querySelector('.neighbor-body small').textContent = actor.activity;
+    button.querySelector('.relation').textContent = '♡ ' + relation;
+  }
   const active = $('person-actions');
   if (openNeighbor && peopleById[openNeighbor]) {
     const p = peopleById[openNeighbor];
     const current = resident(world,openNeighbor);
     active.hidden = false;
-    active.innerHTML = '<div class="person-action-heading"><strong>' + escapeHtml(p.name) + '</strong><button type="button" class="close-action" id="close-person" aria-label="Fermer">×</button></div>' +
-      '<div class="person-subtitle">' + escapeHtml(p.personality) + ' · ' + escapeHtml(current.activity) + '</div>' +
-      '<button class="talk-button" type="button" id="talk-neighbor">♡ &nbsp; Discuter avec ' + escapeHtml(p.name) + '</button>';
+    if(active.dataset.person !== openNeighbor) {
+      active.dataset.person = openNeighbor;
+      active.innerHTML = '<div class="person-action-heading"><strong>' + escapeHtml(p.name) +
+        '</strong><button type="button" class="close-action" id="close-person" aria-label="Fermer">×</button></div>' +
+        '<div class="person-subtitle"></div>' +
+        '<button class="talk-button" type="button" id="talk-neighbor">♡ &nbsp; Discuter avec ' + escapeHtml(p.name) + '</button>';
+    }
+    active.querySelector('.person-subtitle').textContent = p.personality + ' · ' + current.activity;
   } else {
     active.hidden = true;
-    active.innerHTML = '';
+    if(active.dataset.person) {
+      delete active.dataset.person;
+      active.innerHTML = '';
+    }
   }
   for(const button of document.querySelectorAll('[data-speed]'))
     button.classList.toggle('active',Number(button.dataset.speed)===world.speed);
