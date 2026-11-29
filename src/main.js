@@ -9,6 +9,7 @@ const SAVE_KEY = 'mathilde_les_tilleuls_v1';
 let savedData = null;
 try { savedData = window.localStorage.getItem(SAVE_KEY); } catch { /* private browsing */ }
 const world = savedData ? worldFromJSON(savedData) : makeWorld();
+let lastRunningSpeed = world.speed || 1;
 const player = () => resident(world, 'lea');
 const peopleById = Object.fromEntries(RESIDENTS.map(p => [p.id, p]));
 let openNeighbor = null;
@@ -27,7 +28,7 @@ root.innerHTML = [
   '  <div class="brand"><div class="brand-mark">M<span>·</span></div><div><div class="brand-over">SIMULATION DE VIE <span>/ EXPÉRIENCE 01</span></div><strong>Les Tilleuls</strong></div></div>',
   '  <div class="top-meta"><span class="live"><span class="live-dot"></span> PROTOTYPE JOUABLE</span>',
   '    <span class="clock" id="clock" data-testid="clock">LUNDI · 09:00</span>',
-  '    <div class="speed-controls" aria-label="Vitesse de simulation"><button type="button" data-speed="0" aria-label="Pause">Ⅱ</button><button type="button" data-speed="1" class="active" aria-label="Vitesse normale">1×</button><button type="button" data-speed="3" aria-label="Vitesse rapide">3×</button></div>',
+  '    <div class="speed-controls" aria-label="Vitesse de simulation"><button type="button" data-speed="0" aria-label="Pause" aria-keyshortcuts="Space">Ⅱ</button><button type="button" data-speed="1" class="active" aria-label="Vitesse normale" aria-keyshortcuts="1">1×</button><button type="button" data-speed="3" aria-label="Vitesse rapide" aria-keyshortcuts="3">3×</button></div>',
   '  </div>',
   '</header>',
   '<aside class="left-panel panel" aria-label="Informations du personnage">',
@@ -37,8 +38,8 @@ root.innerHTML = [
   '  <div id="needs" data-testid="needs"></div>',
   '  <div class="separator"></div><div class="caps section-heading">EN CE MOMENT</div>',
   '  <div class="activity" id="player-activity"></div>',
-  '  <div class="action-controls"><button type="button" class="save-button" id="rest-bench">♧ &nbsp; Se reposer au banc</button><button type="button" class="save-button" id="cancel-action">✕ &nbsp; Annuler l’activité</button></div>',
-  '  <div class="separator"></div><div class="caps section-heading">SES SOUVENIRS</div>',
+  '  <div class="action-controls"><button type="button" class="save-button" id="rest-bench">♧ &nbsp; Se reposer au banc</button><button type="button" class="save-button" id="cancel-action" aria-keyshortcuts="Escape">✕ &nbsp; Annuler l’activité</button></div>',
+  '  <p class="muted">Espace : pause/reprise · 1/3 : vitesse · Échap : annuler</p><div class="separator"></div><div class="caps section-heading">SES SOUVENIRS</div>',
   '  <div class="memories" id="memories"></div>',
   '  <button type="button" class="save-button" id="save-game">◈ &nbsp; Sauvegarder la partie</button>',
   '  <div class="save-note" id="save-note" aria-live="polite"></div>',
@@ -127,8 +128,11 @@ function updateUI() {
       active.innerHTML = '';
     }
   }
-  for(const button of document.querySelectorAll('[data-speed]'))
-    button.classList.toggle('active',Number(button.dataset.speed)===world.speed);
+  for(const button of document.querySelectorAll('[data-speed]')) {
+    const active = Number(button.dataset.speed)===world.speed;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',String(active));
+  }
 }
 function saveGame({silent=false}={}){
   try {
@@ -180,17 +184,27 @@ $('rest-bench').addEventListener('click',()=>{
   else notify('Aucun banc accessible depuis cette position.');
   updateUI();
 });
-$('cancel-action').addEventListener('click',()=>{
+function cancelPlayerAction(){
   if(cancelAction(world,'lea'))notify('Activité interrompue.');
   else notify('Aucune activité en cours.');
   updateUI();
-});
+}
+$('cancel-action').addEventListener('click',cancelPlayerAction);
 $('save-game').addEventListener('click',()=>saveGame());
-document.querySelectorAll('[data-speed]').forEach(button=>button.addEventListener('click',()=>{
-  chooseSpeed(world,Number(button.dataset.speed));
+function setSpeed(speed){
+  chooseSpeed(world,speed);
+  if(world.speed!==0)lastRunningSpeed=world.speed;
   updateUI();
   notify(world.speed===0?'Simulation en pause':('Vitesse : '+world.speed+'×'));
-}));
+}
+document.querySelectorAll('[data-speed]').forEach(button=>button.addEventListener('click',()=>setSpeed(Number(button.dataset.speed))));
+document.addEventListener('keydown',event=>{
+  if(event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)return;
+  if(event.target?.isContentEditable || event.target?.closest?.('input,textarea,select,button,a[href],[contenteditable]:not([contenteditable="false"]),[role="button"],[role="textbox"],[role="slider"],[role="combobox"]'))return;
+  if(event.key===' '){event.preventDefault();setSpeed(world.speed===0?lastRunningSpeed:0);}
+  else if(event.key==='1'||event.key==='3'){event.preventDefault();setSpeed(Number(event.key));}
+  else if(event.key==='Escape'){event.preventDefault();cancelPlayerAction();}
+});
 document.title='Les Tilleuls · Le jeu de Mathilde';
 let view;
 try {
