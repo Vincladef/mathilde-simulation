@@ -150,18 +150,23 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
     const hair=new THREE.Mesh(new THREE.SphereGeometry(.47,12,10),material(person.id==='lea'?'#6a4b41':person.id==='noe'?'#644e42':person.id==='ines'?'#342c31':'#bfa879'));
     hair.scale.y=.45;hair.position.y=2.46;group.add(hair);
     const limbs=[];
+    const rig=new THREE.Group();
+    group.add(rig);
+    for(const mesh of [body,head,hair]) rig.add(mesh);
     for(const side of [-.25,.25]){
       const leg=new THREE.Mesh(new THREE.CylinderGeometry(.16,.18,.7,8),pants);
-      leg.position.set(side,.41,0);group.add(leg);
+      leg.position.set(side,.41,0);rig.add(leg);
       const arm=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,.95,8),shirt);
-      arm.position.set(side<0?-.64:.64,1.16,0);arm.rotation.z=side<0?-.15:.15;group.add(arm);
-      limbs.push({leg,arm,sign:Math.sign(side)});
+      arm.position.set(side<0?-.64:.64,1.16,0);arm.rotation.z=side<0?-.15:.15;rig.add(arm);
+      const shin=new THREE.Mesh(new THREE.CylinderGeometry(.14,.16,.38,8),pants);
+      shin.visible=false;rig.add(shin);
+      limbs.push({leg,arm,shin,sign:Math.sign(side)});
     }
     const halo=new THREE.Mesh(new THREE.RingGeometry(.9,1.07,32),new THREE.MeshBasicMaterial({color:'#fff5cc',side:THREE.DoubleSide,transparent:true,opacity:.95}));
     halo.rotation.x=-Math.PI/2;halo.position.y=.075;halo.visible=person.id==='lea';group.add(halo);
     group.traverse(o=>{if(o.isMesh && o!==halo){o.castShadow=true;pickables.push(o);}});
     scene.add(group);
-    residentModels.set(person.id,{group,halo,limbs,lastX:null,lastZ:null,lastStep:null});
+    residentModels.set(person.id,{group,halo,rig,limbs,lastX:null,lastZ:null,lastStep:null});
   });
 
   const raycaster=new THREE.Raycaster();
@@ -171,7 +176,7 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
     const rect=renderer.domElement.getBoundingClientRect();
     pointer.set(((evt.clientX-rect.left)/rect.width)*2-1,-((evt.clientY-rect.top)/rect.height)*2+1);
     raycaster.setFromCamera(pointer,camera);
-    const personHit=raycaster.intersectObjects(pickables,false)[0];
+    const personHit=raycaster.intersectObjects(pickables.filter(o=>o.visible),false)[0];
     const benchHit=raycaster.intersectObjects(benchPickables,false)[0];
     const obstacleHit=raycaster.intersectObjects(occluders,false)[0];
     const groundHit=raycaster.intersectObject(turf,false)[0];
@@ -204,6 +209,13 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
   resizeObserver=new ResizeObserver(resize);
   resizeObserver.observe(host);
   resize();
+  function resetPose(model){
+    model.rig.position.set(0,0,0);
+    for(const {leg,arm,shin,sign} of model.limbs){
+      leg.scale.y=1;leg.rotation.x=0;leg.position.set(sign*.25,.41,0);
+      arm.rotation.x=0;arm.position.z=0;shin.visible=false;
+    }
+  }
   function sync(){
     for(const actor of world.residents){
       const model=residentModels.get(actor.id);
@@ -214,13 +226,30 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
       const dz=model.lastZ===null?0:actor.z-model.lastZ;
       const moved=Math.hypot(dx,dz)>1e-5;
       if(moved) model.group.rotation.y=Math.atan2(dx,dz);
-      if(world.speed!==0){
-        const swing=moved?Math.sin((actor.step||0)*4)*.55:0;
-        for(const {leg,arm,sign} of model.limbs){
-          leg.rotation.x=sign*swing;
-          leg.position.z=-Math.sin(sign*swing)*.28;
-          arm.rotation.x=-sign*swing;
-          arm.position.z=Math.sin(sign*swing)*.35;
+      const bench=actor.action?.kind==='rest'&&actor.action.phase==='resting'
+        ? BENCHES.find(b=>b.id===actor.action.benchId):null;
+      if(bench){
+        const occupants=world.residents.filter(a=>a.action?.kind==='rest'&&a.action.phase==='resting'&&a.action.benchId===bench.id).sort((a,b)=>a.id.localeCompare(b.id));
+        const slot=occupants.findIndex(a=>a.id===actor.id);
+        // Two visible seats; additional occupants retain their logical approach position.
+        if(slot<2){
+          model.group.rotation.y=Math.PI;
+          model.rig.position.set(actor.x-bench.x+(slot===0?.8:-.8),.48,actor.z-bench.z);
+          for(const {leg,arm,shin,sign} of model.limbs){
+            leg.scale.y=.65;leg.rotation.x=Math.PI/2;leg.position.set(sign*.25,.55,.22);
+            shin.visible=true;shin.position.set(sign*.25,.27,.45);
+            arm.rotation.x=-.45;arm.position.z=.12;
+          }
+        }else resetPose(model);
+      }else{
+        model.rig.position.set(0,0,0);
+        if(world.speed!==0||model.limbs.some(l=>l.shin.visible)){
+          resetPose(model);
+          const swing=moved?Math.sin((actor.step||0)*4)*.55:0;
+          for(const {leg,arm,sign} of model.limbs){
+            leg.rotation.x=sign*swing;leg.position.z=-Math.sin(sign*swing)*.28;
+            arm.rotation.x=-sign*swing;arm.position.z=Math.sin(sign*swing)*.35;
+          }
         }
       }
       model.lastX=actor.x;model.lastZ=actor.z;
