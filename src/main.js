@@ -85,7 +85,7 @@ function updateUI() {
     ? player().memories.slice(0,3).map(m => '<div class="memory">✧ ' + escapeHtml(m.text) + '</div>').join('')
     : '<div class="empty-note">Les souvenirs de Léa apparaîtront ici.</div>';
   $('feed').innerHTML = world.events.slice(0,5).map((e,i) =>
-    '<div class="feed-item"><span class="feed-line"></span><span class="feed-time">' + escapeHtml(formatTime(e.minute).split(' · ')[1]) +
+    '<div class="feed-item"><span class="feed-time">' + escapeHtml(formatTime(e.minute).split(' · ')[1]) +
     '</span><p>' + escapeHtml(e.text) + '</p></div>'
   ).join('');
   // Keep interactive DOM nodes stable. Re-creating them every frame breaks clicks.
