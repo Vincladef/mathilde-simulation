@@ -93,8 +93,16 @@ function finishTalk(world,actor,other){
   addEvent(world,personName+' et '+otherName+' ont discuté. Leur relation progresse.');
   actor.action=null;actor.target=null;actor.route=null;actor.routeGoal=null;actor.idle=0;
 }
+// Provisional gameplay preferences, not psychometric scores.
+const PERSONALITY_PREFERENCES = Object.freeze({
+  Curieuse: { socialThreshold: 42, explorationSpan: 30 },
+  Sociable: { socialThreshold: 60, explorationSpan: 22 },
+  Indépendante: { socialThreshold: 25, explorationSpan: 22 },
+  Rêveuse: { socialThreshold: 33, explorationSpan: 12 }
+});
 function chooseAutonomousAction(world,actor,random){
   const p=RESIDENTS.find(v=>v.id===actor.id);
+  const preference=PERSONALITY_PREFERENCES[p.personality] ?? {socialThreshold:33,explorationSpan:22};
   let started=false;
   if(actor.hunger<40){
     started=startAction(actor,homeApproach(p.home),{kind:'meal'},'Rentre pour manger');
@@ -102,12 +110,12 @@ function chooseAutonomousAction(world,actor,random){
     started=restAtBench(world,actor.id);
   } else if(actor.hunger<55){
     started=startAction(actor,homeApproach(p.home),{kind:'meal'},'Rentre pour manger');
-  } else if(actor.social<33){
+  } else if(actor.social<preference.socialThreshold){
     const others=world.residents.filter(v=>v.id!==actor.id);
     const friend=others[Math.floor(random()*others.length)]||others[0];
     if(friend)started=talkTo(world,actor.id,friend.id);
   } else {
-    started=moveResident(world,actor.id,actor.x+(random()-.5)*22,actor.z+(random()-.5)*22);
+    started=moveResident(world,actor.id,actor.x+(random()-.5)*preference.explorationSpan,actor.z+(random()-.5)*preference.explorationSpan);
     if(started)actor.activity='Explore le quartier';
   }
   actor.idle=started?0:2; // Un objectif bloqué ne fait pas tourner la boucle en continu.
