@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RESIDENTS } from './simulation.js';
+import { HOUSES, TREES, BENCHES, FOUNTAIN } from './navigation.js';
 
 /** The rendering layer reads simulation state; it never invents game events. */
-export function createNeighborhood(host, world, { onGround, onPerson }) {
+export function createNeighborhood(host, world, { onGround, onPerson, onBench }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#bbdbd9');
   scene.fog = new THREE.Fog('#bbdbd9', 46, 105);
@@ -77,20 +78,18 @@ export function createNeighborhood(host, world, { onGround, onPerson }) {
     box(0.12, 0.015, 4.2, '#e8ede7', 0, 0.07, i, { castShadow: false });
   }
 
-  const houses = [
-    { x: -18, z: 17, wall: '#f5e1c8', roof: '#bd8471', side: -1 },
-    { x: 18, z: -18, wall: '#e9ded8', roof: '#7d949b', side: 1 },
-    { x: 19, z: 17, wall: '#f3e8d5', roof: '#c69561', side: 1 },
-    { x: -18, z: -17, wall: '#e4e6d5', roof: '#8fa78a', side: -1 }
-  ];
+  const houses = HOUSES;
+  const occluders=[];
+  const benchPickables=[];
   houses.forEach((h) => {
     box(9, 0.12, 9.5, '#a4a48e', h.x, 0.12, h.z);
-    box(7.7, 5.2, 7.6, h.wall, h.x, 2.75, h.z);
+    occluders.push(box(7.7, 5.2, 7.6, h.wall, h.x, 2.75, h.z));
     const roof = new THREE.Mesh(new THREE.ConeGeometry(6.7, 3.2, 4), material(h.roof));
     roof.position.set(h.x, 6.85, h.z);
     roof.rotation.y = Math.PI / 4;
     roof.castShadow = true;
     scene.add(roof);
+    occluders.push(roof);
     // Windows face the street, doors are decorative in this early build.
     box(1.5, 1.8, .14, '#8baea8', h.x - 2, 3.1, h.z + (h.z > 0 ? -3.86 : 3.86));
     box(1.5, 1.8, .14, '#8baea8', h.x + 2, 3.1, h.z + (h.z > 0 ? -3.86 : 3.86));
@@ -110,15 +109,17 @@ export function createNeighborhood(host, world, { onGround, onPerson }) {
     leaf.castShadow = true;
     scene.add(leaf);
   }
-  [[-28,28],[28,28],[-28,-28],[28,-28],[-7,19],[8,23],[-9,-23],[10,-20],[-25,3],[24,3],[6,9]].forEach(([x,z],i) => tree(x,z,i%3===0?1.12:.84));
-  disk(3.4, '#a9bdad', 10, .09, 10, .17);
+  TREES.forEach(([x,z],i) => tree(x,z,i%3===0?1.12:.84));
+  disk(FOUNTAIN.radius, '#a9bdad', FOUNTAIN.x, .09, FOUNTAIN.z, .17);
   disk(2.85, '#93bec1', 10, .21, 10, .12);
   disk(1.2, '#d9e3dd', 10, .36, 10, .3);
   const fountain = new THREE.Mesh(new THREE.SphereGeometry(.9, 14, 12),material('#9bcad1', .25));
   fountain.position.set(10, .9, 10);
   scene.add(fountain);
-  [[-9,11],[9,-11]].forEach(([x,z]) => {
-    box(3.4, .3, 1.25, '#a87d5c', x, .82, z);
+  BENCHES.forEach(({id,x,z}) => {
+    const seat=box(3.4, .3, 1.25, '#a87d5c', x, .82, z);
+    seat.userData.benchId=id;
+    benchPickables.push(seat);
     for(const dx of [-1.25,1.25]) box(.2, .84, .2, '#625a52', x+dx, .39, z);
     box(3.4, 1, .2, '#a87d5c', x, 1.35, z+.47);
   });
@@ -167,14 +168,19 @@ export function createNeighborhood(host, world, { onGround, onPerson }) {
     const rect=renderer.domElement.getBoundingClientRect();
     pointer.set(((evt.clientX-rect.left)/rect.width)*2-1,-((evt.clientY-rect.top)/rect.height)*2+1);
     raycaster.setFromCamera(pointer,camera);
-    const hit=raycaster.intersectObjects(pickables,false)[0];
-    if(hit){
-      let node=hit.object;
+    const personHit=raycaster.intersectObjects(pickables,false)[0];
+    const benchHit=raycaster.intersectObjects(benchPickables,false)[0];
+    const obstacleHit=raycaster.intersectObjects(occluders,false)[0];
+    const groundHit=raycaster.intersectObject(turf,false)[0];
+    const nearest=[personHit,benchHit,obstacleHit,groundHit].filter(Boolean).sort((a,b)=>a.distance-b.distance)[0];
+    if(!nearest||nearest===obstacleHit)return; // Pas de clic à travers un bâtiment.
+    if(nearest===benchHit){onBench?.(benchHit.object.userData.benchId);return;}
+    if(nearest===personHit){
+      let node=personHit.object;
       while(node&&!node.userData.residentId)node=node.parent;
       if(node?.userData.residentId){onPerson(node.userData.residentId);return;}
     }
-    const groundHit=raycaster.intersectObject(turf,false)[0];
-    if(groundHit)onGround(groundHit.point.x,groundHit.point.z);
+    if(nearest===groundHit)onGround(groundHit.point.x,groundHit.point.z);
   }
   renderer.domElement.addEventListener('pointerdown',evt=>{pointerStart={x:evt.clientX,y:evt.clientY,button:evt.button};});
   renderer.domElement.addEventListener('pointerup',evt=>{
