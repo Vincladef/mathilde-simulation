@@ -229,10 +229,8 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
       const bench=actor.action?.kind==='rest'&&actor.action.phase==='resting'
         ? BENCHES.find(b=>b.id===actor.action.benchId):null;
       if(bench){
-        const occupants=world.residents.filter(a=>a.action?.kind==='rest'&&a.action.phase==='resting'&&a.action.benchId===bench.id).sort((a,b)=>a.id.localeCompare(b.id));
-        const slot=occupants.findIndex(a=>a.id===actor.id);
-        // Two visible seats; additional occupants retain their logical approach position.
-        if(slot<2){
+        const slot=actor.action.slotId;
+        if(slot===0||slot===1){
           model.group.rotation.y=Math.PI;
           model.rig.position.set(actor.x-bench.x+(slot===0?.8:-.8),.48,actor.z-bench.z);
           for(const {leg,arm,shin,sign} of model.limbs){
