@@ -79,6 +79,16 @@ export function cancelAction(world,id){
 }
 function finishTalk(world,actor,other){
   const key=relationshipKey(actor.id,other.id);
+  const listener=RESIDENTS.find(p=>p.id===other.id);
+  if(listener.personality==='Indépendante' && other.social>=85){
+    world.relations[key]=clamp((world.relations[key]??10)-4);
+    actor.memories.unshift({minute:world.minute,text:listener.name+' a préféré rester seule',kind:'conversation',otherId:other.id,valence:-1});
+    actor.memories=actor.memories.slice(0,8);
+    actor.activity='Conversation refusée';
+    addEvent(world,listener.name+' a décliné la conversation avec '+RESIDENTS.find(p=>p.id===actor.id).name+'.');
+    actor.action=null;actor.target=null;actor.route=null;actor.routeGoal=null;actor.idle=0;
+    return;
+  }
   world.relations[key]=clamp((world.relations[key]??10)+12);
   actor.social=clamp(actor.social+24);
   other.social=clamp(other.social+15);
@@ -86,9 +96,9 @@ function finishTalk(world,actor,other){
   other.activity='En pleine conversation';
   const personName=RESIDENTS.find(p=>p.id===actor.id).name;
   const otherName=RESIDENTS.find(p=>p.id===other.id).name;
-  actor.memories.unshift({minute:world.minute,text:'Une conversation avec '+otherName});
+  actor.memories.unshift({minute:world.minute,text:'Une conversation avec '+otherName,kind:'conversation',otherId:other.id,valence:1});
   actor.memories=actor.memories.slice(0,8);
-  other.memories.unshift({minute:world.minute,text:'Une conversation avec '+personName});
+  other.memories.unshift({minute:world.minute,text:'Une conversation avec '+personName,kind:'conversation',otherId:actor.id,valence:1});
   other.memories=other.memories.slice(0,8);
   addEvent(world,personName+' et '+otherName+' ont discuté. Leur relation progresse.');
   actor.action=null;actor.target=null;actor.route=null;actor.routeGoal=null;actor.idle=0;
@@ -111,9 +121,13 @@ function chooseAutonomousAction(world,actor,random){
   } else if(actor.hunger<55){
     started=startAction(actor,homeApproach(p.home),{kind:'meal'},'Rentre pour manger');
   } else if(actor.social<preference.socialThreshold){
-    const others=world.residents.filter(v=>v.id!==actor.id);
+    const others=world.residents.filter(v=>v.id!==actor.id&&!actor.memories.some(m=>m.kind==='conversation'&&m.valence===-1&&m.otherId===v.id&&Number.isFinite(m.minute)&&world.minute-m.minute>=0&&world.minute-m.minute<120));
     const friend=others[Math.floor(random()*others.length)]||others[0];
     if(friend)started=talkTo(world,actor.id,friend.id);
+    else {
+      started=moveResident(world,actor.id,actor.x+(random()-.5)*preference.explorationSpan,actor.z+(random()-.5)*preference.explorationSpan);
+      if(started)actor.activity='Explore le quartier';
+    }
   } else {
     started=moveResident(world,actor.id,actor.x+(random()-.5)*preference.explorationSpan,actor.z+(random()-.5)*preference.explorationSpan);
     if(started)actor.activity='Explore le quartier';
@@ -227,7 +241,7 @@ export function worldFromJSON(serialized) {
       if(!safe)continue;
       actor.x=safe.x;actor.z=safe.z;
       for (const key of ['hunger', 'energy', 'social']) if (Number.isFinite(prev[key])) actor[key] = clamp(prev[key]);
-      actor.memories = Array.isArray(prev.memories) ? prev.memories.filter(m => typeof m.text === 'string').slice(0, 8) : [];
+      actor.memories = Array.isArray(prev.memories) ? prev.memories.filter(m => m && typeof m.text === 'string').slice(0, 8).map(m => ({text:m.text,minute:m.minute,...(m.kind==='conversation' && RESIDENTS.some(p=>p.id===m.otherId && p.id!==actor.id) && [-1,1].includes(m.valence) && Number.isFinite(m.minute) && m.minute>=0 && m.minute<=world.minute ? {kind:m.kind,otherId:m.otherId,valence:m.valence}: {})})) : [];
       actor.activity = typeof prev.activity === 'string' ? prev.activity.slice(0, 90) : actor.activity;
       actor.target = prev.target && Number.isFinite(prev.target.x) && Number.isFinite(prev.target.z)
         ? nearestWalkable(prev.target.x,prev.target.z) : null;
