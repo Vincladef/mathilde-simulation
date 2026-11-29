@@ -1,7 +1,7 @@
 import './style.css';
 import {
   RESIDENTS, makeWorld, worldFromJSON, worldToJSON, tickWorld,
-  resident, talkTo, moveResident, chooseSpeed, relationshipKey
+  resident, talkTo, moveResident, restAtBench, cancelAction, chooseSpeed, relationshipKey
 } from './simulation.js';
 import { createNeighborhood } from './world3d.js';
 
@@ -37,6 +37,7 @@ root.innerHTML = [
   '  <div id="needs" data-testid="needs"></div>',
   '  <div class="separator"></div><div class="caps section-heading">EN CE MOMENT</div>',
   '  <div class="activity" id="player-activity"></div>',
+  '  <div class="action-controls"><button type="button" class="save-button" id="rest-bench">♧ &nbsp; Se reposer au banc</button><button type="button" class="save-button" id="cancel-action">✕ &nbsp; Annuler l’activité</button></div>',
   '  <div class="separator"></div><div class="caps section-heading">SES SOUVENIRS</div>',
   '  <div class="memories" id="memories"></div>',
   '  <button type="button" class="save-button" id="save-game">◈ &nbsp; Sauvegarder la partie</button>',
@@ -174,6 +175,16 @@ $('person-actions').addEventListener('click',e=>{
     }
   }
 });
+$('rest-bench').addEventListener('click',()=>{
+  if(restAtBench(world,'lea'))notify('Léa rejoint le banc pour récupérer son énergie.');
+  else notify('Aucun banc accessible depuis cette position.');
+  updateUI();
+});
+$('cancel-action').addEventListener('click',()=>{
+  if(cancelAction(world,'lea'))notify('Activité interrompue.');
+  else notify('Aucune activité en cours.');
+  updateUI();
+});
 $('save-game').addEventListener('click',()=>saveGame());
 document.querySelectorAll('[data-speed]').forEach(button=>button.addEventListener('click',()=>{
   chooseSpeed(world,Number(button.dataset.speed));
@@ -185,11 +196,16 @@ let view;
 try {
   view=createNeighborhood($('viewport'),world,{
     onGround(x,z){
-      moveResident(world,'lea',x,z);
+      if(!moveResident(world,'lea',x,z))notify('Cette destination est inaccessible.');
       openNeighbor=null;
       updateUI();
     },
-    onPerson(id){ selectNeighbor(id); }
+    onPerson(id){ selectNeighbor(id); },
+    onBench(id){
+      if(restAtBench(world,'lea',id))notify('Léa va se reposer sur le banc.');
+      else notify('Le banc est inaccessible.');
+      updateUI();
+    }
   });
 } catch(error) {
   console.error('Échec du rendu 3D :',error);
@@ -213,5 +229,5 @@ requestAnimationFrame(frame);
 window.addEventListener('pagehide',()=>saveGame({silent:true}));
 window.__mathildeDebug=Object.freeze({
   getWorld:()=>JSON.parse(worldToJSON(world)),
-  version:'0.2.0'
+  version:'0.3.0'
 });
