@@ -120,8 +120,9 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
     const seat=box(3.4, .3, 1.25, '#a87d5c', x, .82, z);
     seat.userData.benchId=id;
     benchPickables.push(seat);
-    for(const dx of [-1.25,1.25]) box(.2, .84, .2, '#625a52', x+dx, .39, z);
-    box(3.4, 1, .2, '#a87d5c', x, 1.35, z+.47);
+    const register = mesh => { mesh.userData.benchId=id; benchPickables.push(mesh); };
+    for(const dx of [-1.25,1.25]) register(box(.2, .84, .2, '#625a52', x+dx, .39, z));
+    register(box(3.4, 1, .2, '#a87d5c', x, 1.35, z+.47));
   });
   const flowerColors=['#cf8d91','#f1cd7a','#f7f1df','#b1a0d4'];
   for(let i=0;i<48;i++){
@@ -148,17 +149,19 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
     group.add(head);
     const hair=new THREE.Mesh(new THREE.SphereGeometry(.47,12,10),material(person.id==='lea'?'#6a4b41':person.id==='noe'?'#644e42':person.id==='ines'?'#342c31':'#bfa879'));
     hair.scale.y=.45;hair.position.y=2.46;group.add(hair);
+    const limbs=[];
     for(const side of [-.25,.25]){
       const leg=new THREE.Mesh(new THREE.CylinderGeometry(.16,.18,.7,8),pants);
       leg.position.set(side,.41,0);group.add(leg);
       const arm=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,.95,8),shirt);
       arm.position.set(side<0?-.64:.64,1.16,0);arm.rotation.z=side<0?-.15:.15;group.add(arm);
+      limbs.push({leg,arm,sign:Math.sign(side)});
     }
     const halo=new THREE.Mesh(new THREE.RingGeometry(.9,1.07,32),new THREE.MeshBasicMaterial({color:'#fff5cc',side:THREE.DoubleSide,transparent:true,opacity:.95}));
     halo.rotation.x=-Math.PI/2;halo.position.y=.075;halo.visible=person.id==='lea';group.add(halo);
-    group.traverse(o=>{if(o.isMesh){o.castShadow=true;pickables.push(o);}});
+    group.traverse(o=>{if(o.isMesh && o!==halo){o.castShadow=true;pickables.push(o);}});
     scene.add(group);
-    residentModels.set(person.id,{group,halo});
+    residentModels.set(person.id,{group,halo,limbs,lastX:null,lastZ:null,lastStep:null});
   });
 
   const raycaster=new THREE.Raycaster();
@@ -207,7 +210,20 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
       if(!model)continue;
       model.group.position.set(actor.x,0,actor.z);
       model.halo.visible=actor.id===world.selectedId;
-      model.group.rotation.y= actor.target ? Math.atan2(actor.target.x-actor.x,actor.target.z-actor.z) : model.group.rotation.y;
+      const dx=model.lastX===null?0:actor.x-model.lastX;
+      const dz=model.lastZ===null?0:actor.z-model.lastZ;
+      const moved=Math.hypot(dx,dz)>1e-5;
+      if(moved) model.group.rotation.y=Math.atan2(dx,dz);
+      if(world.speed!==0){
+        const swing=moved?Math.sin((actor.step||0)*4)*.55:0;
+        for(const {leg,arm,sign} of model.limbs){
+          leg.rotation.x=sign*swing;
+          leg.position.z=-Math.sin(sign*swing)*.28;
+          arm.rotation.x=-sign*swing;
+          arm.position.z=Math.sin(sign*swing)*.35;
+        }
+      }
+      model.lastX=actor.x;model.lastZ=actor.z;
     }
   }
   function draw(){
