@@ -1,6 +1,7 @@
+import { BENCHES, homeApproach, nearestWalkable, findRoute, segmentClear } from './navigation.js';
 // Coeur de la simulation, indépendant du rendu 3D.
 // Les valeurs représentent un prototype ; elles ne prétendent pas reproduire une simulation de vie complète.
-export const WORLD_VERSION = 1;
+export const WORLD_VERSION = 1; // Save format v1 remains readable.
 export const RESIDENTS = [
   { id: 'lea', name: 'Léa', role: 'Votre personnage', home: [-18, 12], start: [-15, 8], color: '#d7856f', personality: 'Curieuse', autonomous: true },
   { id: 'noe', name: 'Noé', role: 'Voisin', home: [18, -13], start: [7, -4], color: '#678ba6', personality: 'Sociable', autonomous: true },
@@ -16,7 +17,7 @@ export function makeWorld() {
       id: p.id, x: p.start[0], z: p.start[1], hunger: 78, energy: 83,
       social: p.id === 'lea' ? 65 : 42 + (p.id.length * 5), target: null,
       action: null, activity: 'Observe le quartier', idle: p.id === 'lea' ? 0 : 100,
-      memories: [], step: 0
+      memories: [], step: 0, route: null, routeGoal: null
     })),
     relations: {}, events: [{ minute: 9 * 60, text: 'Bienvenue aux Tilleuls. La journée commence.' }]
   };
@@ -30,108 +31,164 @@ export function chooseSpeed(world, value) {
   world.speed = [0, 1, 3].includes(value) ? value : 1;
   world.paused = world.speed === 0;
 }
-export function moveResident(world, id, x, z) {
-  const p = resident(world, id);
-  if (!p) return false;
-  p.target = { x: clamp(x, -30, 30), z: clamp(z, -30, 30) };
-  p.action = { kind: 'walk' };
-  p.activity = 'Se promène';
-  p.idle = 0;
+function startAction(actor,destination,action,activity){
+  const goal=nearestWalkable(destination.x,destination.z);
+  if(!goal)return false;
+  const route=findRoute(actor,goal);
+  if(!route)return false; // Ne pas effacer l'ordre précédent si le lieu est inaccessible.
+  actor.target=goal;
+  actor.route=route;
+  actor.routeGoal={...goal};
+  actor.action=action;
+  actor.activity=activity;
+  actor.idle=0;
   return true;
 }
-export function talkTo(world, speakerId, listenerId) {
-  const a = resident(world, speakerId), b = resident(world, listenerId);
-  if (!a || !b || a.id === b.id) return false;
-  a.action = { kind: 'talk', to: b.id };
-  a.target = { x: b.x, z: b.z };
-  a.activity = 'Va voir ' + (RESIDENTS.find(p => p.id === b.id)?.name || 'un voisin');
-  a.idle = 0;
+export function moveResident(world,id,x,z){
+  const actor=resident(world,id);
+  if(!actor)return false;
+  return startAction(actor,{x,z},{kind:'walk'},'Se promène');
+}
+export function talkTo(world,speakerId,listenerId){
+  const a=resident(world,speakerId),b=resident(world,listenerId);
+  if(!a||!b||a.id===b.id)return false;
+  return startAction(a,{x:b.x,z:b.z},{kind:'talk',to:b.id},
+    'Va voir '+(RESIDENTS.find(p=>p.id===b.id)?.name||'un voisin'));
+}
+export function restAtBench(world,id,benchId=null){
+  const actor=resident(world,id);
+  if(!actor)return false;
+  const bench=BENCHES.find(b=>b.id===benchId)
+    || [...BENCHES].sort((a,b)=>Math.hypot(actor.x-a.stand.x,actor.z-a.stand.z)-Math.hypot(actor.x-b.stand.x,actor.z-b.stand.z))[0];
+  return startAction(actor,bench.stand,{kind:'rest',benchId:bench.id,phase:'travel'},'Va se reposer sur un banc');
+}
+export function cancelAction(world,id){
+  const actor=resident(world,id);
+  if(!actor||!actor.action)return false;
+  actor.action=null;actor.target=null;actor.route=null;actor.routeGoal=null;
+  actor.activity='Attend vos instructions';actor.idle=0;
   return true;
 }
-function finishTalk(world, actor, other) {
-  const key = relationshipKey(actor.id, other.id);
-  world.relations[key] = clamp((world.relations[key] ?? 10) + 12);
-  actor.social = clamp(actor.social + 24);
-  other.social = clamp(other.social + 15);
-  actor.activity = 'Discute avec ' + RESIDENTS.find(p => p.id === other.id).name;
-  other.activity = 'En pleine conversation';
-  const personName = RESIDENTS.find(p => p.id === actor.id).name;
-  const otherName = RESIDENTS.find(p => p.id === other.id).name;
-  const memory = 'Une conversation avec ' + otherName;
-  actor.memories.unshift({ minute: world.minute, text: memory });
-  actor.memories = actor.memories.slice(0, 8);
-  other.memories.unshift({ minute: world.minute, text: 'Une conversation avec ' + personName });
-  other.memories = other.memories.slice(0, 8);
-  addEvent(world, personName + ' et ' + otherName + ' ont discuté. Leur relation progresse.');
-  actor.action = null; actor.target = null; actor.idle = 0;
+function finishTalk(world,actor,other){
+  const key=relationshipKey(actor.id,other.id);
+  world.relations[key]=clamp((world.relations[key]??10)+12);
+  actor.social=clamp(actor.social+24);
+  other.social=clamp(other.social+15);
+  actor.activity='Discute avec '+RESIDENTS.find(p=>p.id===other.id).name;
+  other.activity='En pleine conversation';
+  const personName=RESIDENTS.find(p=>p.id===actor.id).name;
+  const otherName=RESIDENTS.find(p=>p.id===other.id).name;
+  actor.memories.unshift({minute:world.minute,text:'Une conversation avec '+otherName});
+  actor.memories=actor.memories.slice(0,8);
+  other.memories.unshift({minute:world.minute,text:'Une conversation avec '+personName});
+  other.memories=other.memories.slice(0,8);
+  addEvent(world,personName+' et '+otherName+' ont discuté. Leur relation progresse.');
+  actor.action=null;actor.target=null;actor.route=null;actor.routeGoal=null;actor.idle=0;
 }
-function chooseAutonomousAction(world, actor, random) {
-  const p = RESIDENTS.find(v => v.id === actor.id);
-  if (actor.hunger < 54) {
-    actor.target = { x: p.home[0] + 4, z: p.home[1] + 4 };
-    actor.action = { kind: 'meal' };
-    actor.activity = 'Rentre pour manger';
-  } else if (actor.social < 33) {
-    const others = world.residents.filter(v => v.id !== actor.id);
-    const friend = others[Math.floor(random() * others.length)] || others[0];
-    if (friend) talkTo(world, actor.id, friend.id);
+function chooseAutonomousAction(world,actor,random){
+  const p=RESIDENTS.find(v=>v.id===actor.id);
+  let started=false;
+  if(actor.hunger<40){
+    started=startAction(actor,homeApproach(p.home),{kind:'meal'},'Rentre pour manger');
+  } else if(actor.energy<45){
+    started=restAtBench(world,actor.id);
+  } else if(actor.hunger<55){
+    started=startAction(actor,homeApproach(p.home),{kind:'meal'},'Rentre pour manger');
+  } else if(actor.social<33){
+    const others=world.residents.filter(v=>v.id!==actor.id);
+    const friend=others[Math.floor(random()*others.length)]||others[0];
+    if(friend)started=talkTo(world,actor.id,friend.id);
   } else {
-    actor.target = { x: clamp(actor.x + (random() - .5) * 22, -27, 27), z: clamp(actor.z + (random() - .5) * 22, -27, 27) };
-    actor.action = { kind: 'walk' };
-    actor.activity = 'Explore le quartier';
+    started=moveResident(world,actor.id,actor.x+(random()-.5)*22,actor.z+(random()-.5)*22);
+    if(started)actor.activity='Explore le quartier';
   }
-  actor.idle = 0;
+  actor.idle=started?0:2; // Un objectif bloqué ne fait pas tourner la boucle en continu.
 }
-export function tickWorld(world, simulatedMinutes, random = Math.random) {
-  if (!Number.isFinite(simulatedMinutes) || simulatedMinutes <= 0 || world.speed === 0) return;
-  const minutes = Math.min(simulatedMinutes, 2);
-  world.minute += minutes;
-  for (const actor of world.residents) {
-    actor.hunger = clamp(actor.hunger - minutes * .085);
-    actor.energy = clamp(actor.energy - minutes * .024);
-    actor.social = clamp(actor.social - minutes * .031);
-    actor.idle += minutes;
-    if (actor.action?.kind === 'talk') {
-      const other = resident(world, actor.action.to);
-      if (other) actor.target = { x: other.x, z: other.z };
-      else { actor.action = null; actor.target = null; }
-    }
-    if (actor.target) {
-      const dx = actor.target.x - actor.x, dz = actor.target.z - actor.z;
-      const dist = Math.hypot(dx, dz);
-      const radius = actor.action?.kind === 'talk' ? 2.45 : .5;
-      if (dist > radius) {
-        const step = Math.min(dist - radius, minutes * 1.6);
-        actor.x += (dx / dist) * step;
-        actor.z += (dz / dist) * step;
-        actor.step += step;
-      } else {
-        const action = actor.action;
-        actor.target = null; actor.action = null; actor.idle = 0;
-        if (action?.kind === 'talk') {
-          const other = resident(world, action.to);
-          if (other) finishTalk(world, actor, other);
-        } else if (action?.kind === 'meal') {
-          actor.hunger = clamp(actor.hunger + 46);
-          actor.activity = 'Vient de manger';
-          const name = RESIDENTS.find(p => p.id === actor.id).name;
-          actor.memories.unshift({ minute: world.minute, text: 'A pris un repas à la maison' });
-          actor.memories = actor.memories.slice(0, 8);
-          addEvent(world, name + ' a choisi de rentrer manger.');
-        } else actor.activity = 'Profite du quartier';
+function arrival(world,actor){
+  const action=actor.action;
+  actor.target=null;actor.route=null;actor.routeGoal=null;actor.idle=0;
+  if(action?.kind==='talk'){
+    const other=resident(world,action.to);
+    if(other)finishTalk(world,actor,other);
+    else actor.action=null;
+  } else if(action?.kind==='meal'){
+    actor.action=null;
+    actor.hunger=clamp(actor.hunger+46);
+    actor.activity='Vient de manger';
+    const name=RESIDENTS.find(p=>p.id===actor.id).name;
+    actor.memories.unshift({minute:world.minute,text:'A pris un repas à la maison'});
+    actor.memories=actor.memories.slice(0,8);
+    addEvent(world,name+' a choisi de rentrer manger.');
+  } else if(action?.kind==='rest'){
+    actor.action={...action,phase:'resting'};
+    actor.activity='Se repose sur un banc';
+  } else {
+    actor.action=null;
+    actor.activity='Profite du quartier';
+  }
+}
+function walkAlongRoute(actor,minutes){
+  let remaining=minutes*1.6;
+  let steps=0;
+  while(actor.route?.length&&remaining>0&&steps++<64){
+    const next=actor.route[0],dx=next.x-actor.x,dz=next.z-actor.z;
+    const dist=Math.hypot(dx,dz);
+    if(dist<1e-6){actor.route.shift();continue;}
+    const amount=Math.min(remaining,dist);
+    actor.x+=dx/dist*amount;actor.z+=dz/dist*amount;
+    actor.step+=amount;remaining-=amount;
+    if(amount+1e-6>=dist){actor.x=next.x;actor.z=next.z;actor.route.shift();}
+  }
+}
+export function tickWorld(world,simulatedMinutes,random=Math.random){
+  if(!Number.isFinite(simulatedMinutes)||simulatedMinutes<=0||world.speed===0)return;
+  const minutes=Math.min(simulatedMinutes,2);
+  world.minute+=minutes;
+  for(const actor of world.residents){
+    actor.hunger=clamp(actor.hunger-minutes*.085);
+    actor.energy=clamp(actor.energy-minutes*.024);
+    actor.social=clamp(actor.social-minutes*.031);
+    actor.idle+=minutes;
+    if(actor.action?.kind==='rest'&&actor.action.phase==='resting'){
+      actor.energy=clamp(actor.energy+minutes*3.1);
+      actor.activity='Se repose sur un banc';
+      if(actor.energy>=93){
+        actor.action=null;actor.activity='A retrouvé son énergie';actor.idle=0;
+        addEvent(world,RESIDENTS.find(p=>p.id===actor.id).name+' a repris des forces au parc.');
       }
-    } else if (actor.id !== 'lea' && actor.idle >= 4) {
-      chooseAutonomousAction(world, actor, random);
-    } else if (actor.id === 'lea' && actor.idle >= 24) {
-      // Même le personnage contrôlé agit lorsque le joueur le laisse tranquille.
-      chooseAutonomousAction(world, actor, random);
+      continue;
+    }
+    if(actor.action?.kind==='talk'){
+      const other=resident(world,actor.action.to);
+      if(other)actor.target={x:other.x,z:other.z};
+      else {actor.action=null;actor.target=null;actor.route=null;actor.routeGoal=null;}
+    }
+    if(actor.target){
+      const target=actor.target;
+      const goalMoved=!actor.routeGoal||Math.hypot(actor.routeGoal.x-target.x,actor.routeGoal.z-target.z)>2.0;
+      if(!actor.route||goalMoved){
+        const route=findRoute(actor,target);
+        if(!route){
+          actor.action=null;actor.target=null;actor.route=null;actor.routeGoal=null;
+          actor.activity='Destination inaccessible';actor.idle=0;
+          continue;
+        }
+        actor.route=route;actor.routeGoal={...target};
+      }
+      const closeEnough=()=>Math.hypot(actor.x-target.x,actor.z-target.z)<=(actor.action?.kind==='talk'?2.45:.5)
+        &&segmentClear(actor,target);
+      if(!closeEnough())walkAlongRoute(actor,minutes);
+      if(closeEnough())arrival(world,actor);
+      else if(actor.route?.length===0){actor.route=null;} // cible mobile : recalcul borné au prochain tick
+    } else if(!actor.action&&((actor.id!=='lea'&&actor.idle>=4)||(actor.id==='lea'&&actor.idle>=24))){
+      chooseAutonomousAction(world,actor,random);
     }
   }
 }
 export function worldToJSON(world) {
   return JSON.stringify({
     version: WORLD_VERSION, minute: world.minute, speed: world.speed,
-    selectedId: world.selectedId, residents: world.residents, relations: world.relations,
+    selectedId: world.selectedId, residents: world.residents.map(({route,routeGoal,...actor})=>actor), relations: world.relations,
     events: world.events
   });
 }
@@ -146,12 +203,28 @@ export function worldFromJSON(serialized) {
     for (const actor of world.residents) {
       const prev = saved.residents.find(p => p.id === actor.id);
       if (!prev || !Number.isFinite(prev.x) || !Number.isFinite(prev.z)) continue;
-      actor.x = clamp(prev.x, -30, 30); actor.z = clamp(prev.z, -30, 30);
+      const safe=nearestWalkable(prev.x,prev.z);
+      if(!safe)continue;
+      actor.x=safe.x;actor.z=safe.z;
       for (const key of ['hunger', 'energy', 'social']) if (Number.isFinite(prev[key])) actor[key] = clamp(prev[key]);
       actor.memories = Array.isArray(prev.memories) ? prev.memories.filter(m => typeof m.text === 'string').slice(0, 8) : [];
       actor.activity = typeof prev.activity === 'string' ? prev.activity.slice(0, 90) : actor.activity;
-      actor.target = prev.target && Number.isFinite(prev.target.x) && Number.isFinite(prev.target.z) ? { x: clamp(prev.target.x, -30, 30), z: clamp(prev.target.z, -30, 30) } : null;
-      actor.action = prev.action?.kind === 'talk' && RESIDENTS.some(p => p.id === prev.action.to) ? { kind: 'talk', to: prev.action.to } : prev.action?.kind === 'meal' ? { kind: 'meal' } : prev.action?.kind === 'walk' ? { kind: 'walk' } : null;
+      actor.target = prev.target && Number.isFinite(prev.target.x) && Number.isFinite(prev.target.z)
+        ? nearestWalkable(prev.target.x,prev.target.z) : null;
+      actor.action = prev.action?.kind === 'talk' && RESIDENTS.some(p => p.id === prev.action.to)
+        ? {kind:'talk',to:prev.action.to}
+        : prev.action?.kind === 'meal' ? {kind:'meal'}
+        : prev.action?.kind === 'walk' ? {kind:'walk'}
+        : prev.action?.kind === 'rest' && BENCHES.some(b=>b.id===prev.action.benchId)
+          ? {kind:'rest',benchId:prev.action.benchId,phase:prev.action.phase==='resting'?'resting':'travel'} : null;
+      actor.route=null;actor.routeGoal=null;
+      if(actor.action?.kind==='rest' && actor.action.phase==='resting'){
+        const bench=BENCHES.find(b=>b.id===actor.action.benchId);
+        if(Math.hypot(actor.x-bench.stand.x,actor.z-bench.stand.z)>0.8){
+          actor.action.phase='travel';actor.target={...bench.stand};
+        }else actor.target=null;
+      }
+      if(actor.action && actor.action.phase!=='resting' && !actor.target)actor.action=null;
       actor.idle = Number.isFinite(prev.idle) ? clamp(prev.idle, 0, 1000) : 0;
     }
     world.relations = saved.relations && typeof saved.relations === 'object' && !Array.isArray(saved.relations) ? saved.relations : {};
