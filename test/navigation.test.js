@@ -79,3 +79,20 @@ test('resting state survives a save and reload without duplicating recovery',()=
   tickWorld(restored,1,()=>.5);
   assert.ok(resumed.energy>energy);
 });
+
+test('bench capacity includes travelers and cancellation releases a stable slot',()=>{
+  const world=makeWorld();
+  assert.equal(restAtBench(world,'lea','west'),true);
+  assert.equal(restAtBench(world,'noe','west'),true);
+  assert.equal(resident(world,'lea').action.slotId,0);
+  assert.equal(resident(world,'noe').action.slotId,1);
+  assert.equal(restAtBench(world,'ines','west'),false);
+  assert.equal(restAtBench(world,'ines'),true);
+  assert.equal(resident(world,'ines').action.benchId,'east');
+  const restored=worldFromJSON(worldToJSON(world));
+  assert.equal(resident(restored,'noe').action.slotId,1);
+  assert.equal(cancelAction(restored,'lea'),true);
+  assert.equal(restAtBench(restored,'sacha','west'),true);
+  assert.equal(resident(restored,'sacha').action.slotId,0);
+  assert.equal(resident(restored,'noe').action.slotId,1);
+});
