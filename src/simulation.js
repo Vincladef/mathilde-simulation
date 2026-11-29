@@ -55,12 +55,20 @@ export function talkTo(world,speakerId,listenerId){
   return startAction(a,{x:b.x,z:b.z},{kind:'talk',to:b.id},
     'Va voir '+(RESIDENTS.find(p=>p.id===b.id)?.name||'un voisin'));
 }
+function freeBenchSlot(world,actor,bench,preferred=null){
+  const used=new Set(world.residents.filter(p=>p.id!==actor.id&&p.action?.kind==='rest'&&p.action.benchId===bench.id).map(p=>p.action.slotId));
+  return [preferred,0,1].find(slot=>(slot===0||slot===1)&&!used.has(slot));
+}
 export function restAtBench(world,id,benchId=null){
   const actor=resident(world,id);
   if(!actor)return false;
-  const bench=BENCHES.find(b=>b.id===benchId)
-    || [...BENCHES].sort((a,b)=>Math.hypot(actor.x-a.stand.x,actor.z-a.stand.z)-Math.hypot(actor.x-b.stand.x,actor.z-b.stand.z))[0];
-  return startAction(actor,bench.stand,{kind:'rest',benchId:bench.id,phase:'travel'},'Va se reposer sur un banc');
+  const benches=benchId===null?[...BENCHES].sort((a,b)=>Math.hypot(actor.x-a.stand.x,actor.z-a.stand.z)-Math.hypot(actor.x-b.stand.x,actor.z-b.stand.z)):BENCHES.filter(b=>b.id===benchId);
+  for(const bench of benches){
+    const slotId=freeBenchSlot(world,actor,bench,actor.action?.benchId===bench.id?actor.action.slotId:null);
+    if(slotId===undefined)continue;
+    if(startAction(actor,bench.stand,{kind:'rest',benchId:bench.id,slotId,phase:'travel'},'Va se reposer sur un banc'))return true;
+  }
+  return false;
 }
 export function cancelAction(world,id){
   const actor=resident(world,id);
@@ -150,6 +158,10 @@ export function tickWorld(world,simulatedMinutes,random=Math.random){
     actor.social=clamp(actor.social-minutes*.031);
     actor.idle+=minutes;
     if(actor.action?.kind==='rest'&&actor.action.phase==='resting'){
+      const bench=BENCHES.find(b=>b.id===actor.action.benchId);
+      if(!bench||![0,1].includes(actor.action.slotId)||freeBenchSlot(world,actor,bench,actor.action.slotId)!==actor.action.slotId){
+        cancelAction(world,actor.id);continue;
+      }
       actor.energy=clamp(actor.energy+minutes*3.1);
       actor.activity='Se repose sur un banc';
       if(actor.energy>=93){
@@ -216,8 +228,14 @@ export function worldFromJSON(serialized) {
         : prev.action?.kind === 'meal' ? {kind:'meal'}
         : prev.action?.kind === 'walk' ? {kind:'walk'}
         : prev.action?.kind === 'rest' && BENCHES.some(b=>b.id===prev.action.benchId)
-          ? {kind:'rest',benchId:prev.action.benchId,phase:prev.action.phase==='resting'?'resting':'travel'} : null;
+          ? {kind:'rest',benchId:prev.action.benchId,slotId:prev.action.slotId,phase:prev.action.phase==='resting'?'resting':'travel'} : null;
       actor.route=null;actor.routeGoal=null;
+      if(actor.action?.kind==='rest'){
+        const bench=BENCHES.find(b=>b.id===actor.action.benchId);
+        const slotId=freeBenchSlot(world,actor,bench,actor.action.slotId);
+        if(slotId===undefined){cancelAction(world,actor.id);}
+        else actor.action.slotId=slotId;
+      }
       if(actor.action?.kind==='rest' && actor.action.phase==='resting'){
         const bench=BENCHES.find(b=>b.id===actor.action.benchId);
         if(Math.hypot(actor.x-bench.stand.x,actor.z-bench.stand.z)>0.8){
