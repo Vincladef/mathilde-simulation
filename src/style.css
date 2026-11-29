@@ -60,10 +60,10 @@ button:focus-visible{outline:3px solid #477e8c;outline-offset:3px}
 .save-note{font-size:10px;color:#92a69a;min-height:16px;margin-top:8px;text-align:center}
 .section-between{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .feed-beacon{font-size:9px;color:#86a593;letter-spacing:.03em}
-.feed-item{position:relative;display:grid;grid-template-columns:29px 1fr;gap:7px;padding:3px 0 13px 12px;border-left:1px solid #d5e0d4;margin-left:4px}
+.feed-item{position:relative;display:grid;grid-template-columns:29px minmax(0,1fr);gap:7px;padding:3px 0 13px 12px;border-left:1px solid #d5e0d4;margin-left:4px}
 .feed-item:before{content:'';position:absolute;left:-4px;top:7px;width:7px;height:7px;border-radius:50%;background:#9abd96;border:2px solid #f9fbf7}
 .feed-time{color:#91a49c;font-size:10px;font-weight:700;padding-top:1px}
-.feed-item p{margin:0;font-size:11px;line-height:1.45;color:#546d61}
+.feed-item p{min-width:0;overflow-wrap:anywhere;margin:0;font-size:11px;line-height:1.45;color:#546d61}
 .feed-item:first-child p{color:#344e42;font-weight:600}
 .neighbors{display:flex;flex-direction:column;gap:5px}
 .neighbor{width:100%;display:flex;align-items:center;gap:9px;text-align:left;background:transparent;border:1px solid transparent;border-radius:11px;padding:8px 6px;min-height:49px;transition:background .15s,border-color .15s}
