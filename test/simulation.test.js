@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  RESIDENTS, makeWorld, tickWorld, moveResident, talkTo, resident,
+  RESIDENTS, makeWorld, tickWorld, moveResident, talkTo, greet, resident,
   chooseSpeed, worldToJSON, worldFromJSON, relationshipKey
 } from '../src/simulation.js';
 
@@ -52,6 +52,47 @@ test('talking updates both participants social needs, memories and their relatio
   assert.ok(noe.memories.some(m=>m.text.includes('Léa')));
   assert.ok(world.events.some(e=>e.text.includes('discuté')));
   assert.ok(lea.social>65);
+});
+
+test('a greeting has a smaller social effect and lets the neighbor continue their activity',()=>{
+  const play=(command)=>{
+    const world=makeWorld();
+    const lea=resident(world,'lea'), ines=resident(world,'ines');
+    ines.x=lea.x+1;
+    ines.z=lea.z;
+    assert.ok(moveResident(world,'ines',ines.x+5,ines.z));
+    assert.ok(command(world,'lea','ines'));
+    tickWorld(world,.5,()=>.5);
+    return {lea,ines,world,relation:world.relations[relationshipKey('lea','ines')]};
+  };
+  const greeting=play(greet);
+  const discussion=play(talkTo);
+  assert.equal(greeting.relation,13);
+  assert.equal(discussion.relation,22);
+  assert.ok(greeting.lea.social<discussion.lea.social);
+  assert.equal(greeting.ines.action.kind,'walk');
+  assert.equal(greeting.lea.action,null);
+  assert.equal(greeting.lea.memories.length,0);
+  assert.equal(greeting.world.events[0].text,'Léa et Inès ont échangé un salut.');
+  assert.equal(greet(greeting.world,'lea','lea'),false);
+});
+
+test('a queued greeting survives a paused save and resolves once after resuming',()=>{
+  const world=makeWorld(), lea=resident(world,'lea'), ines=resident(world,'ines');
+  ines.x=lea.x+1;
+  ines.z=lea.z;
+  chooseSpeed(world,0);
+  assert.ok(greet(world,'lea','ines'));
+  const restored=worldFromJSON(worldToJSON(world));
+  const key=relationshipKey('lea','ines');
+  assert.deepEqual(resident(restored,'lea').action,{kind:'greet',to:'ines'});
+  tickWorld(restored,1,()=>.5);
+  assert.equal(restored.relations[key],undefined);
+  chooseSpeed(restored,1);
+  tickWorld(restored,1,()=>.5);
+  tickWorld(restored,1,()=>.5);
+  assert.equal(restored.relations[key],13);
+  assert.equal(restored.events.filter(event=>event.text.includes('un salut')).length,1);
 });
 
 test('pause prevents simulated time and needs from progressing',()=>{

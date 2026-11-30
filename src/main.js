@@ -1,7 +1,7 @@
 import './style.css';
 import {
   RESIDENTS, makeWorld, worldFromJSON, worldToJSON, tickWorld,
-  resident, talkTo, moveResident, restAtBench, cancelAction, chooseSpeed, relationshipKey
+  resident, talkTo, greet, moveResident, restAtBench, cancelAction, chooseSpeed, relationshipKey
 } from './simulation.js';
 import { createNeighborhood } from './world3d.js';
 
@@ -110,11 +110,13 @@ function updateUI() {
       button.className = 'neighbor';
       button.dataset.person = p.id;
       button.setAttribute('aria-label','Voir et parler avec ' + p.name);
+      button.setAttribute('aria-controls','person-actions');
       button.innerHTML = '<span class="neighbor-avatar" style="--person-color:' + p.color + '">' + escapeHtml(p.name.slice(0,1)) + '</span>' +
         '<span class="neighbor-body"><strong>' + escapeHtml(p.name) + '</strong><small></small></span><span class="relation"></span>';
       neighborsElement.appendChild(button);
     }
     button.classList.toggle('neighbor-selected',openNeighbor===p.id);
+    button.setAttribute('aria-expanded',String(openNeighbor===p.id));
     button.querySelector('.neighbor-body small').textContent = actor.activity;
     button.querySelector('.relation').textContent = '♡ ' + relation;
   }
@@ -128,7 +130,9 @@ function updateUI() {
       active.innerHTML = '<div class="person-action-heading"><strong>' + escapeHtml(p.name) +
         '</strong><button type="button" class="close-action" id="close-person" aria-label="Fermer">×</button></div>' +
         '<div class="person-subtitle"></div>' +
-        '<button class="talk-button" type="button" id="talk-neighbor">♡ &nbsp; Discuter avec ' + escapeHtml(p.name) + '</button>';
+        '<div class="neighbor-choices">' +
+        '<button class="talk-button greet-button" type="button" id="greet-neighbor">Saluer ' + escapeHtml(p.name) + '</button>' +
+        '<button class="talk-button" type="button" id="talk-neighbor">Discuter avec ' + escapeHtml(p.name) + '</button></div>';
     }
     active.querySelector('.person-subtitle').textContent = p.personality + ' · ' + current.activity;
   } else {
@@ -169,6 +173,13 @@ function selectNeighbor(id) {
   if(!peopleById[id])return;
   openNeighbor=id;
   updateUI();
+  $('greet-neighbor').focus();
+}
+function closeNeighbor() {
+  const trigger=$('neighbors').querySelector('[data-person="' + openNeighbor + '"]');
+  openNeighbor=null;
+  updateUI();
+  trigger?.focus();
 }
 $('neighbors').addEventListener('click',e=>{
   const button=e.target.closest('[data-person]');
@@ -176,18 +187,23 @@ $('neighbors').addEventListener('click',e=>{
 });
 $('person-actions').addEventListener('click',e=>{
   if(e.target.closest('#close-person')) {
-    openNeighbor=null;
-    updateUI();
+    closeNeighbor();
     return;
   }
-  if(e.target.closest('#talk-neighbor') && openNeighbor) {
-    const friend=peopleById[openNeighbor];
-    if(talkTo(world,'lea',openNeighbor)) {
-      notify('Léa se dirige vers ' + friend.name + ' pour discuter.');
-      openNeighbor=null;
-      updateUI();
-    }
-  }
+  const command=e.target.closest('#greet-neighbor, #talk-neighbor');
+  if(!command||!openNeighbor)return;
+  const greeting=command.id==='greet-neighbor';
+  const neighbor=peopleById[openNeighbor];
+  const start=greeting?greet:talkTo;
+  if(start(world,'lea',openNeighbor)) {
+    notify(greeting?'Léa va saluer ' + neighbor.name + '.':'Léa se dirige vers ' + neighbor.name + ' pour discuter.');
+    closeNeighbor();
+  } else notify('Léa ne peut pas rejoindre ' + neighbor.name + '.');
+});
+$('person-actions').addEventListener('keydown',event=>{
+  if(event.key!=='Escape')return;
+  event.preventDefault();
+  closeNeighbor();
 });
 $('rest-bench').addEventListener('click',()=>{
   if(restAtBench(world,'lea'))notify('Léa rejoint le banc pour récupérer son énergie.');

@@ -49,11 +49,21 @@ export function moveResident(world,id,x,z){
   if(!actor)return false;
   return startAction(actor,{x,z},{kind:'walk'},'Se promène');
 }
-export function talkTo(world,speakerId,listenerId){
+function approachNeighbor(world,speakerId,listenerId,kind){
   const a=resident(world,speakerId),b=resident(world,listenerId);
   if(!a||!b||a.id===b.id)return false;
-  return startAction(a,{x:b.x,z:b.z},{kind:'talk',to:b.id},
-    'Va voir '+(RESIDENTS.find(p=>p.id===b.id)?.name||'un voisin'));
+  const name=RESIDENTS.find(p=>p.id===b.id)?.name||'un voisin';
+  return startAction(a,{x:b.x,z:b.z},{kind,to:b.id},
+    (kind==='greet'?'Va saluer ':'Va voir ')+name);
+}
+export function talkTo(world,speakerId,listenerId){
+  return approachNeighbor(world,speakerId,listenerId,'talk');
+}
+export function greet(world,speakerId,listenerId){
+  return approachNeighbor(world,speakerId,listenerId,'greet');
+}
+function isNeighborAction(action){
+  return action?.kind==='talk'||action?.kind==='greet';
 }
 function freeBenchSlot(world,actor,bench,preferred=null){
   const used=new Set(world.residents.filter(p=>p.id!==actor.id&&p.action?.kind==='rest'&&p.action.benchId===bench.id).map(p=>p.action.slotId));
@@ -103,6 +113,16 @@ function finishTalk(world,actor,other){
   addEvent(world,personName+' et '+otherName+' ont discuté. Leur relation progresse.');
   actor.action=null;actor.target=null;actor.route=null;actor.routeGoal=null;actor.idle=0;
 }
+function finishGreeting(world,actor,other){
+  const key=relationshipKey(actor.id,other.id);
+  const personName=RESIDENTS.find(p=>p.id===actor.id).name;
+  const otherName=RESIDENTS.find(p=>p.id===other.id).name;
+  world.relations[key]=clamp((world.relations[key]??10)+3);
+  actor.social=clamp(actor.social+4);
+  other.social=clamp(other.social+2);
+  actor.activity='Vient de saluer '+otherName;
+  addEvent(world,personName+' et '+otherName+' ont échangé un salut.');
+}
 // Provisional gameplay preferences, not psychometric scores.
 const PERSONALITY_PREFERENCES = Object.freeze({
   Curieuse: { socialThreshold: 42, explorationSpan: 30 },
@@ -141,6 +161,10 @@ function arrival(world,actor){
     const other=resident(world,action.to);
     if(other)finishTalk(world,actor,other);
     else actor.action=null;
+  } else if(action?.kind==='greet'){
+    const other=resident(world,action.to);
+    if(other)finishGreeting(world,actor,other);
+    actor.action=null;
   } else if(action?.kind==='meal'){
     actor.action=null;
     actor.hunger=clamp(actor.hunger+46);
@@ -192,7 +216,7 @@ export function tickWorld(world,simulatedMinutes,random=Math.random){
       }
       continue;
     }
-    if(actor.action?.kind==='talk'){
+    if(isNeighborAction(actor.action)){
       const other=resident(world,actor.action.to);
       if(other)actor.target={x:other.x,z:other.z};
       else {actor.action=null;actor.target=null;actor.route=null;actor.routeGoal=null;}
@@ -209,7 +233,7 @@ export function tickWorld(world,simulatedMinutes,random=Math.random){
         }
         actor.route=route;actor.routeGoal={...target};
       }
-      const closeEnough=()=>Math.hypot(actor.x-target.x,actor.z-target.z)<=(actor.action?.kind==='talk'?2.45:.5)
+      const closeEnough=()=>Math.hypot(actor.x-target.x,actor.z-target.z)<=(isNeighborAction(actor.action)?2.45:.5)
         &&segmentClear(actor,target);
       if(!closeEnough())walkAlongRoute(actor,minutes);
       if(closeEnough())arrival(world,actor);
@@ -245,8 +269,8 @@ export function worldFromJSON(serialized) {
       actor.activity = typeof prev.activity === 'string' ? prev.activity.slice(0, 90) : actor.activity;
       actor.target = prev.target && Number.isFinite(prev.target.x) && Number.isFinite(prev.target.z)
         ? nearestWalkable(prev.target.x,prev.target.z) : null;
-      actor.action = prev.action?.kind === 'talk' && RESIDENTS.some(p => p.id === prev.action.to)
-        ? {kind:'talk',to:prev.action.to}
+      actor.action = isNeighborAction(prev.action) && RESIDENTS.some(p => p.id === prev.action.to && p.id !== actor.id)
+        ? {kind:prev.action.kind,to:prev.action.to}
         : prev.action?.kind === 'meal' ? {kind:'meal'}
         : prev.action?.kind === 'walk' ? {kind:'walk'}
         : prev.action?.kind === 'rest' && BENCHES.some(b=>b.id===prev.action.benchId)
