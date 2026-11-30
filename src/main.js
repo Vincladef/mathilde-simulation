@@ -5,10 +5,20 @@ import {
 } from './simulation.js';
 import { createNeighborhood } from './world3d.js';
 
-const SAVE_KEY = 'mathilde_les_tilleuls_v1';
+const qaMemory = new URLSearchParams(location.search).get('qa') === 'memory';
+const SAVE_KEY = qaMemory ? 'mathilde_qa_memory_v1' : 'mathilde_les_tilleuls_v1';
+function memoryFixture(){
+  const w=makeWorld();
+  for(const p of w.residents){p.hunger=90;p.energy=90;p.idle=-1000;}
+  const a=resident(w,'lea'), b=resident(w,'ines');
+  a.x=0;a.z=0;a.social=20;b.x=1;b.z=0;b.social=95;
+  chooseSpeed(w,0);
+  return w;
+}
 let savedData = null;
 try { savedData = window.localStorage.getItem(SAVE_KEY); } catch { /* private browsing */ }
-const world = savedData ? worldFromJSON(savedData) : makeWorld();
+const world = savedData ? worldFromJSON(savedData) : qaMemory ? memoryFixture() : makeWorld();
+if(qaMemory)chooseSpeed(world,0);
 let lastRunningSpeed = world.speed || 1;
 const player = () => resident(world, 'lea');
 const peopleById = Object.fromEntries(RESIDENTS.map(p => [p.id, p]));
@@ -245,3 +255,35 @@ window.__mathildeDebug=Object.freeze({
   getWorld:()=>JSON.parse(worldToJSON(world)),
   version:'0.3.0'
 });
+
+if(qaMemory){
+  const snapshot=()=>JSON.parse(worldToJSON(world));
+  const advance=(n=1,rng=.5)=>{
+    chooseSpeed(world,1);
+    try {for(let i=0;i<Math.min(240,Math.max(0,Math.floor(n)));i++)tickWorld(world,1,()=>rng);}
+    finally {chooseSpeed(world,0);updateUI();}
+    return snapshot();
+  };
+  const reset=()=>{Object.assign(world,memoryFixture());updateUI();return snapshot();};
+  const refusal=()=>{reset();if(!talkTo(world,'lea','ines'))throw Error('Route inaccessible');return advance(1);};
+  const compare=()=>{
+    const a=resident(world,'lea');
+    const base=structuredClone(world);
+    const trial=(forget,age)=>{
+      const w=structuredClone(base),p=resident(w,'lea');
+      if(forget)p.memories=[];
+      w.minute+=age;p.idle=24;p.hunger=90;p.energy=90;p.social=20;
+      p.action=null;p.target=null;p.route=null;p.routeGoal=null;
+      for(const other of w.residents)if(other.id!=='lea')other.idle=-1000;
+      chooseSpeed(w,1);tickWorld(w,1,()=>.5);
+      return {action:p.action,activity:p.activity,minute:w.minute};
+    };
+    return {memory:a.memories,withMemory:trial(false,0),control:trial(true,0),expired:trial(false,120)};
+  };
+  window.__mathildeMemoryQA=Object.freeze({reset,refusal,advance,compare,snapshot,save:()=>saveGame(),storageKey:SAVE_KEY});
+  const panel=document.createElement('section');
+  panel.style.cssText='position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:100;background:#fff;color:#222;padding:12px;max-width:90vw;border:1px solid #777;border-radius:8px';
+  panel.innerHTML='<strong>QA mémoire sociale · sauvegarde isolée</strong> <button data-qa="reset">Reset</button> <button data-qa="refusal">Refus</button> <button data-qa="compare">Comparer</button> <button data-qa="save">Sauver</button> <a href="/">Retour au jeu</a><pre style="max-height:120px;overflow:auto;white-space:pre-wrap"></pre>';
+  panel.addEventListener('click',e=>{const key=e.target.dataset.qa;if(!key)return;try{const result=window.__mathildeMemoryQA[key]();panel.querySelector('pre').textContent=JSON.stringify(key==='refusal'?{relation:world.relations[relationshipKey('lea','ines')],memories:player().memories,events:world.events}:key==='reset'?'Réinitialisé':result,null,2);}catch(err){panel.querySelector('pre').textContent=String(err);}});
+  document.body.append(panel);
+}
