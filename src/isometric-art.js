@@ -2,7 +2,7 @@ import { HOUSES, FOUNTAIN } from './navigation.js';
 
 export const TILE_X = 10;
 export const TILE_Y = 5;
-export const GROUND_EDGE = 32;
+export const GROUND_EDGE = 134;
 
 export function project(x, z, height = 0) {
   return [(x - z) * TILE_X, (x + z) * TILE_Y - height];
@@ -67,29 +67,49 @@ function seededRandom(seed) {
 export function drawGround(ctx) {
   const edge = GROUND_EDGE;
   const [north, east, south, west] = [project(-edge,-edge),project(edge,-edge),project(edge,edge),project(-edge,edge)];
-  const lower = ([x,y], h) => [x,y+h];
-  oval(ctx, 10, 328, 372, 23, '#182c2c45');
-  polygon(ctx,[west,south,lower(south,27),lower(west,27)],'#526a47','#364c3d',2);
-  polygon(ctx,[south,east,lower(east,27),lower(south,27)],'#405941','#364c3d',2);
-  line(ctx,[lower(west,10),lower(south,10),lower(east,10)],'#b6ae7255',2);
-  const grass = ctx.createLinearGradient(0,-320,0,320);
-  grass.addColorStop(0,'#b3c18a');
-  grass.addColorStop(1,'#93a86f');
-  polygon(ctx,[north,east,south,west],grass,'#d7d9a1',3);
+  const grass = ctx.createLinearGradient(-850,-450,950,730);
+  grass.addColorStop(0,'#9b9e70');
+  grass.addColorStop(.48,'#a4a675');
+  grass.addColorStop(1,'#737d58');
+  polygon(ctx,[north,east,south,west],grass);
 
-  // Modest variations in the grass give each block its own patch of color.
-  const greens = ['#b2c28a','#a7bb7f','#b7c58c','#a0b478','#bbc694','#adbf82'];
   const random = seededRandom(407);
-  for (let x = -30; x < 30; x += 4) {
-    for (let z = -30; z < 30; z += 4) {
-      if (Math.abs(x + 2) < 6 || Math.abs(z + 2) < 6) continue;
-      ctx.globalAlpha = .32;
-      patch(ctx,x,z,x+4,z+4,greens[Math.floor(random()*greens.length)]);
-    }
+  const greens = ['#65764a33','#c6bd802c','#d6c19a29','#56684722'];
+  for (let i=0;i<1300;i++) {
+    const x=random()*edge*2-edge, z=random()*edge*2-edge;
+    const [sx,sy]=project(x,z);
+    const radius=18+random()*80;
+    const wash=ctx.createRadialGradient(sx,sy,0,sx,sy,radius);
+    wash.addColorStop(0,greens[i%greens.length]);
+    wash.addColorStop(1,'#82774d00');
+    ctx.fillStyle=wash;
+    ctx.fillRect(sx-radius,sy-radius,radius*2,radius*2);
   }
-  ctx.globalAlpha = 1;
+  for(let i=0;i<12000;i++) {
+    const [x,y]=project(random()*edge*2-edge,random()*edge*2-edge);
+    ctx.fillStyle=greens[i%greens.length];
+    ctx.fillRect(x,y,1+random()*5,1+random()*2);
+  }
   for (const h of HOUSES) {
-    patch(ctx,h.x-7.9,h.z-7.6,h.x+7.9,h.z+7.6,'#a4b67b','#ced29a');
+    const garden = h.x < 0 ? '#b1aa77' : '#879268';
+    patch(ctx,h.x-7.9,h.z-7.6,h.x+7.9,h.z+7.6,garden,'#6c795577');
+    if (h.x < 0) {
+      for (let row=0; row<3; row++) {
+        const z=h.z+5.4+row*.68;
+        patch(ctx,h.x-5.8,z,h.x-.9,z+.52,'#816c4e');
+        for (let x=h.x-5.5;x<h.x-1;x+=.55) {
+          oval(ctx,...project(x,z+.25,2),3.7,2.1,row===1?'#737f49':'#536b42');
+          oval(ctx,...project(x-.08,z+.25,3),1.6,1.1,'#a0a567');
+        }
+      }
+    } else {
+      for (let x=h.x-6.7;x<h.x+6.8;x+=.52) {
+        const [sx,sy]=project(x,h.z+6.4,4);
+        oval(ctx,sx,sy,7,5,'#617450');
+        oval(ctx,sx+1,sy-2,4,3,'#869362');
+        if (Math.round(x*10)%3===0) oval(ctx,sx,sy-4,2,1.5,'#ddaf9c');
+      }
+    }
     const doorSide = h.z > 0 ? -1 : 1;
     const curb = h.z + doorSide * (Math.abs(h.z) - 5.2);
     patch(ctx,h.x-1.1,Math.min(curb,h.z),h.x+1.1,Math.max(curb,h.z),'#d0c497','#e1d7ad');
@@ -99,15 +119,15 @@ export function drawGround(ctx) {
 
   patch(ctx,-edge,-4.8,edge,4.8,'#e3d6b3');
   patch(ctx,-4.8,-edge,4.8,edge,'#ebddbc');
-  patch(ctx,-edge,-3.45,edge,3.45,'#7f8581');
-  patch(ctx,-3.45,-edge,3.45,edge,'#7f8581');
+  patch(ctx,-edge,-3.45,edge,3.45,'#747775');
+  patch(ctx,-3.45,-edge,3.45,edge,'#747775');
   for (const dir of [-1,1]) {
     const near = 3.8 * dir;
     line(ctx,[project(-edge,near),project(-4.4,near)],'#f2e7c7',2);
     line(ctx,[project(4.4,near),project(edge,near)],'#f2e7c7',2);
     line(ctx,[project(near,-edge),project(near,-4.4)],'#f2e7c7',2);
     line(ctx,[project(near,4.4),project(near,edge)],'#f2e7c7',2);
-    for (let i=8;i<30;i+=5) {
+    for (let i=8;i<edge;i+=5) {
       line(ctx,[project(i*dir,0),project((i+2.2)*dir,0)],'#e4d7b4',2);
       line(ctx,[project(0,i*dir),project(0,(i+2.2)*dir)],'#e4d7b4',2);
     }
@@ -117,7 +137,14 @@ export function drawGround(ctx) {
     }
   }
 
-  for (let i=0;i<195;i++) {
+  for (let i=0;i<7500;i++) {
+    const x=random()*edge*2-edge, z=random()*edge*2-edge;
+    if (Math.abs(x)>4.4 && Math.abs(z)>4.4) continue;
+    const [sx,sy]=project(x,z);
+    ctx.fillStyle=i%2?'#3f44372b':'#e7d2ab33';
+    ctx.fillRect(sx,sy,1+random()*3,1+random()*1.5);
+  }
+  for (let i=0;i<370;i++) {
     const x=random()*61-30.5,z=random()*61-30.5;
     if (Math.abs(x)<5.4||Math.abs(z)<5.4||HOUSES.some(h=>Math.abs(x-h.x)<7&&Math.abs(z-h.z)<7)) continue;
     const [sx,sy]=project(x,z);
@@ -138,28 +165,55 @@ const houses = [
 ];
 
 export function houseSilhouette(h) {
-  const a=h.x-4.9,b=h.x+4.9,c=h.z-4.8,d=h.z+4.8;
-  return [project(a,d,50),project(a,h.z,78),project(a,c,50),project(b,c,50),project(b,c),project(b,d),project(a,d)];
+  const {x,z}=h;
+  const {wall, ridge, span}=houseProfile(h);
+  return [project(x-4.6,z+span,wall),project(x-4.6,z,ridge),project(x-4.6,z-span,wall),project(x+4.6,z-span,wall),project(x+4.6,z-span),project(x+4.6,z+span),project(x-4.6,z+span)];
+}
+
+function houseProfile(h) {
+  if (h.x > 0 && h.z < 0) return {wall:72,ridge:114,span:3.55};
+  if (h.x < 0 && h.z > 0) return {wall:43,ridge:72,span:4.7};
+  return {wall:50,ridge:82,span:4.35};
 }
 
 export function drawHouse(ctx,h,index) {
-  const c=houses[index], edge='#594e3c';
-  const x1=h.x-4.1,x2=h.x+4.1,z1=h.z-4.05,z2=h.z+4.05;
-  const a=h.x-4.75,b=h.x+4.75,n=h.z-4.7,s=h.z+4.7, wall=47, ridge=76;
-  patch(ctx,h.x-5.3,h.z-5.1,h.x+5.8,h.z+5.6,'#72794a55');
+  const c=houses[index], edge='#544737';
+  const {wall,ridge,span}=houseProfile(h);
+  const x1=h.x-4.1,x2=h.x+4.1,z1=h.z-span+.6,z2=h.z+span-.6;
+  const a=h.x-4.6,b=h.x+4.6,n=h.z-span,s=h.z+span;
+  polygon(ctx,[project(x1,z2),project(x2,z2),project(x2+3.1,z2+1.6),project(x2+3.1,z1+1.6),project(x2,z1)],'#383c2960');
+  patch(ctx,x1-.25,z1-.25,x2+.25,z2+.25,'#776d49');
   polygon(ctx,[project(x1,z2),project(x2,z2),project(x2,z2,wall),project(x1,z2,wall)],c.wall,edge,1.25);
   polygon(ctx,[project(x2,z1),project(x2,z2),project(x2,z2,wall),project(x2,h.z,ridge-4),project(x2,z1,wall)],c.shade,edge,1.25);
   line(ctx,[project(x1,z2,5),project(x2,z2,5),project(x2,z1,5)],'#8d6a53',2);
-  for(const height of [9,20,31]) line(ctx,[project(x1+.18,z2,height),project(x2-.2,z2,height)],'#fff2cc33',1);
+  const rng=seededRandom(index+197);
+  for (let i=0;i<460;i++) {
+    const x=x1+.09+rng()*8, z=z1+.1+rng()*(z2-z1-.2), y=3+rng()*(wall-5);
+    const shade=i%3===0?'#683e302b':'#fff1c842';
+    line(ctx,[project(x,z2,y),project(x+.11,z2,y-.5)],shade,1);
+    line(ctx,[project(x2,z,y),project(x2,z+.15,y-.5)],shade,1);
+  }
+  if(index===1) {
+    for(let y=9;y<wall;y+=6) {
+      line(ctx,[project(x1,z2,y),project(x2,z2,y)],'#856a4644',.8);
+      for(let x=x1+.35+(y%4)*.23;x<x2;x+=.61) {
+        line(ctx,[project(x,z2,y),project(x,z2,y-5.8)],'#856a463d',.8);
+      }
+    }
+  }
 
   function frontWindow(x,height=25) {
     polygon(ctx,[project(x-.92,z2,height-10),project(x+.92,z2,height-10),project(x+.92,z2,height+7),project(x-.92,z2,height+7)],'#f8eaca',edge,1.2);
     polygon(ctx,[project(x-.65,z2,height-7),project(x+.65,z2,height-7),project(x+.65,z2,height+5),project(x-.65,z2,height+5)],'#557a79');
     line(ctx,[project(x,z2,height-7),project(x,z2,height+5)],'#eedfb9',1.2);
+    line(ctx,[project(x-.65,z2,height),project(x+.65,z2,height)],'#eedfb9',1);
+    line(ctx,[project(x-1,z2,height-11),project(x+1,z2,height-11)],'#ad9673',2.4);
+    line(ctx,[project(x-.56,z2,height+4),project(x-.15,z2,height-.5)],'#a5c1a8',1);
     for(const dir of [-1,1]) line(ctx,[project(x+dir*1.1,z2,height-7),project(x+dir*1.1,z2,height+4)],c.trim,3);
   }
   frontWindow(h.x-2.55);
   frontWindow(h.x+2.55);
+  if(index===1) for(const offset of [-2.55,0,2.55]) frontWindow(h.x+offset,56);
   polygon(ctx,[project(h.x-.9,z2,1),project(h.x+.9,z2,1),project(h.x+.9,z2,27),project(h.x-.9,z2,27)],c.door,edge,1);
   oval(ctx,...project(h.x+.55,z2,13),1.25,1.25,'#f1cb79');
   for(let i=0;i<2;i++) {
@@ -170,12 +224,14 @@ export function drawHouse(ctx,h,index) {
 
   polygon(ctx,[project(a,n,wall+2),project(b,n,wall+2),project(b,h.z,ridge),project(a,h.z,ridge)],c.light,edge,1.25);
   polygon(ctx,[project(a,h.z,ridge),project(b,h.z,ridge),project(b,s,wall+2),project(a,s,wall+2)],c.roof,edge,1.4);
-  for(let row=1;row<=5;row++) {
-    const t=row/6,z=h.z+(s-h.z)*t,y=ridge+(wall+2-ridge)*t;
-    line(ctx,[project(a+.1,z,y),project(b-.1,z,y)],c.dark,1.1);
-    for(let i=a+.6+(row%2)*.34;i<b-.15;i+=.78) {
-      const next=Math.min(1,t+1/6);
-      line(ctx,[project(i,z,y),project(i,h.z+(s-h.z)*next,ridge+(wall+2-ridge)*next)],'#4b382534',1);
+  for(let row=1;row<=11;row++) {
+    const t=row/12,z=h.z+(s-h.z)*t,y=ridge+(wall+2-ridge)*t;
+    line(ctx,[project(a+.1,z,y),project(b-.1,z,y)],c.dark,.8);
+    for(let i=a+.6+(row%2)*.34;i<b-.15;i+=.42) {
+      const next=Math.min(1,t+1/12);
+      const tileEnd=h.z+(s-h.z)*next, tileHeight=ridge+(wall+2-ridge)*next;
+      line(ctx,[project(i,z,y),project(i,tileEnd,tileHeight)],'#3e302856',1);
+      if(rng()>.48) line(ctx,[project(i+.13,z,y),project(i+.13,tileEnd,tileHeight)],c.light,.55);
     }
   }
   line(ctx,[project(a,h.z,ridge),project(b,h.z,ridge)],c.light,3);
@@ -184,6 +240,12 @@ export function drawHouse(ctx,h,index) {
   polygon(ctx,[[cx-5,cy],[cx+6,cy+4],[cx+6,cy-15],[cx-5,cy-19]],'#a76b53',edge);
   polygon(ctx,[[cx-5,cy-19],[cx+6,cy-15],[cx+12,cy-19],[cx+1,cy-23]],'#e3b18a',edge);
   polygon(ctx,[[cx+6,cy+4],[cx+12,cy],[cx+12,cy-19],[cx+6,cy-15]],'#805743',edge);
+  if(index===0) {
+    const left=h.x-1.6, right=h.x+1.6, porch=z2+.91;
+    polygon(ctx,[project(left,z2,34),project(right,z2,34),project(right,porch,26),project(left,porch,26)],'#916c4f',edge);
+    for(const x of [left+.1,right-.1]) line(ctx,[project(x,porch,1),project(x,porch,26)],'#e4c69a',2.8);
+    patch(ctx,left,porch-.5,right,porch+.22,'#ac9474');
+  }
   for(const delta of [-2.7,2.7]) {
     const [px,py]=project(h.x+delta,z2+.55);
     oval(ctx,px,py-2,10,3,'#596a4360');
@@ -207,6 +269,13 @@ export function drawTree(ctx,x,z,index) {
   }
   for(const [ox,oy] of [[-13,-67],[-23,-48],[7,-72],[17,-58],[3,-46],[-3,-57]]) {
     line(ctx,[[ox,oy+2],[ox+4,oy],[ox+8,oy+1]],'#e3d79477',1.2);
+  }
+  const rng=seededRandom(index+513);
+  for (let i=0;i<215;i++) {
+    const angle=rng()*Math.PI*2, radius=Math.sqrt(rng());
+    const x=Math.cos(angle)*27*radius, y=-55+Math.sin(angle)*24*radius;
+    const color=x+y<-52?'#c5bf818e':'#425d395c';
+    oval(ctx,x,y,1+rng()*2.9,.7+rng()*1.5,color);
   }
   ctx.restore();
 }

@@ -1,4 +1,4 @@
-import { BENCHES, FOUNTAIN, HOUSES, TREES } from './navigation.js';
+import { BENCHES, FOUNTAIN, HOUSES, TREES, WORLD_LIMIT } from './navigation.js';
 import { placeMarker } from './marker-layout.js';
 import {
   GROUND_EDGE, drawGround, drawHouse, drawTree, drawBench, drawFountain,
@@ -28,10 +28,10 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
   host.appendChild(marker);
 
   const board = document.createElement('canvas');
-  board.width = 1300;
-  board.height = 715;
+  board.width = project(GROUND_EDGE, -GROUND_EDGE)[0] * 2;
+  board.height = project(GROUND_EDGE, GROUND_EDGE)[1] * 2;
   const ground = board.getContext('2d');
-  ground.translate(650,330);
+  ground.translate(board.width / 2, board.height / 2);
   drawGround(ground);
 
   const viewport = { width: 0, height: 0 };
@@ -44,13 +44,41 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
   let layer = [];
   const previous = new Map();
 
+  // Paint stationary scenery once. The live frame only composites the sprites.
+  function scenerySprite(x, z, width, height, paint) {
+    const [anchorX, anchorY] = project(x, z);
+    const left = Math.floor(anchorX - width / 2);
+    const top = Math.floor(anchorY - height + 80);
+    const sprite = document.createElement('canvas');
+    sprite.width = width * 2;
+    sprite.height = height * 2;
+    const brush = sprite.getContext('2d');
+    brush.scale(2, 2);
+    brush.translate(-left, -top);
+    paint(brush);
+    return () => ctx.drawImage(sprite, left, top, width, height);
+  }
+
+  const outskirts = [];
+  for (let x = -76; x <= 76; x += 8) {
+    for (let z = -76; z <= 76; z += 8) {
+      if (Math.max(Math.abs(x), Math.abs(z)) < 35 || Math.min(Math.abs(x), Math.abs(z)) < 7) continue;
+      const offset = Math.sin(x * 13 + z * 7);
+      if (offset > .08) continue;
+      outskirts.push([x + offset * 3, z + Math.cos(x + z) * 2.4]);
+    }
+  }
+  // Beyond the navigable lots, trees are part of the continuous backdrop.
+  outskirts.sort(([ax,az], [bx,bz]) => ax + az - bx - bz)
+    .forEach(([x,z], index) => drawTree(ground, x, z, index));
+
   const scenery = [
     ...HOUSES.map((house,index)=>{
       const silhouette=houseSilhouette(house);
-      return { depth:house.x+house.z+4, draw:()=>drawHouse(ctx,house,index),
+      return { depth:house.x+house.z+4, draw:scenerySprite(house.x, house.z, 300, 240, brush=>drawHouse(brush,house,index)),
         hit:(x,y)=>contains(silhouette,x,y) };
     }),
-    ...TREES.map(([x,z],index)=>({ depth:x+z,draw:()=>drawTree(ctx,x,z,index) })),
+    ...TREES.map(([x,z],index)=>({ depth:x+z,draw:scenerySprite(x, z, 130, 195, brush=>drawTree(brush,x,z,index)) })),
     ...BENCHES.map(bench=>{
       const [x,y]=project(bench.x,bench.z);
       return { depth:bench.x+bench.z, draw:()=>drawBench(ctx,bench),
@@ -83,9 +111,11 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
   resize();
 
   function view() {
-    const compact=viewport.width<781;
-    const scale=Math.min(viewport.width/(compact?1110:1450),viewport.height/(compact?960:810))*zoom;
-    return { scale, x:viewport.width*.5+panX, y:viewport.height*(compact?.36:.52)+panY };
+    const scale = Math.max(viewport.width / 1120, viewport.height / 700) * zoom;
+    const clampPan = (offset, worldLimit) => Math.max(-worldLimit * scale, Math.min(worldLimit * scale, offset));
+    panX = clampPan(panX, 380);
+    panY = clampPan(panY, 190);
+    return { scale, x: viewport.width * .5 + panX, y: viewport.height * .52 + panY };
   }
 
   function pointer(event) {
@@ -120,7 +150,7 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
       return;
     }
     const groundPoint=groundAt(x,y);
-    if(Math.abs(groundPoint.x)<=GROUND_EDGE&&Math.abs(groundPoint.z)<=GROUND_EDGE) onGround(groundPoint.x,groundPoint.z);
+    if(Math.abs(groundPoint.x)<=WORLD_LIMIT&&Math.abs(groundPoint.z)<=WORLD_LIMIT) onGround(groundPoint.x,groundPoint.z);
   });
   canvas.addEventListener('pointercancel',()=>{
     drag=null;
@@ -198,7 +228,7 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
     const camera=view();
     ctx.translate(camera.x,camera.y);
     ctx.scale(camera.scale,camera.scale);
-    ctx.drawImage(board,-650,-330);
+    ctx.drawImage(board, -board.width / 2, -board.height / 2);
     const player=world.residents.find(actor=>actor.id===world.selectedId);
     drawOrder(player);
     layer=[...scenery,...world.residents.map(residentLayer)].sort((a,b)=>a.depth-b.depth);

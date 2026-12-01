@@ -34,13 +34,17 @@ root.innerHTML = [
   '<div class="game-shell">',
   '<div id="viewport" class="viewport" aria-label="Quartier interactif en vue isométrique"></div>',
   '<header class="topbar panel">',
-  '  <div class="brand"><div class="brand-mark">M<span>·</span></div><div><div class="brand-over">SIMULATION DE VIE <span>/ EXPÉRIENCE 01</span></div><strong>Les Tilleuls</strong></div></div>',
-  '  <div class="top-meta"><span class="live"><span class="live-dot"></span> PROTOTYPE JOUABLE</span>',
+  '  <div class="top-meta">',
+  '    <button class="character-toggle" id="character-toggle" aria-expanded="false" aria-controls="game-menu">Léa</button>',
   '    <span class="clock" id="clock" data-testid="clock">LUNDI · 09:00</span>',
   '    <div class="speed-controls" aria-label="Vitesse de simulation"><button type="button" data-speed="0" aria-label="Pause" aria-keyshortcuts="Space">Ⅱ</button><button type="button" data-speed="1" class="active" aria-label="Vitesse normale" aria-keyshortcuts="1">1×</button><button type="button" data-speed="3" aria-label="Vitesse rapide" aria-keyshortcuts="3">3×</button></div>',
   '  </div>',
   '</header>',
-  '<aside class="left-panel panel" aria-label="Informations du personnage">',
+  '<nav id="game-menu" class="game-menu panel" aria-label="Menu de Léa" hidden>',
+  '  <button type="button" data-panel="character-panel" aria-expanded="false" aria-controls="character-panel">Personnage</button>',
+  '  <button type="button" data-panel="district-panel" aria-expanded="false" aria-controls="district-panel">Voisins et journal</button>',
+  '</nav>',
+  '<aside id="character-panel" class="left-panel panel" hidden aria-label="Informations du personnage">',
   '  <div class="topline"><span class="caps">VOTRE FOYER</span><span class="corner-icon">⌂</span></div>',
   '  <div class="identity"><div class="avatar" aria-hidden="true">L</div><div><div class="mini">PERSONNAGE PRINCIPAL</div><h1>Léa Martin</h1><p class="muted">Curieuse · Aux Tilleuls</p></div></div>',
   '  <div class="separator"></div><div class="caps section-heading">SES BESOINS <span class="faint">/ EN DIRECT</span></div>',
@@ -57,21 +61,51 @@ root.innerHTML = [
   '  <button type="button" class="save-button" id="save-game">◈ &nbsp; Sauvegarder la partie</button>',
   '  <div class="save-note" id="save-note" aria-live="polite"></div>',
   '</aside>',
-  '<aside class="right-panel panel" aria-label="Vie du quartier">',
+  '<aside id="district-panel" class="right-panel panel" hidden aria-label="Vie du quartier">',
   '  <div class="caps section-heading section-between">VIE DU QUARTIER <span class="feed-beacon">● EN DIRECT</span></div>',
   '  <div id="feed" class="feed" data-testid="feed"></div>',
   '  <div class="separator"></div><div class="caps section-heading">VOS VOISINS</div>',
   '  <div id="neighbors" class="neighbors" data-testid="neighbors"></div>',
   '  <div id="person-actions" class="person-actions" hidden></div>',
   '</aside>',
-  '<div class="instructions panel"><span class="hint-dot">◉</span><span><b>Cliquez</b> pour déplacer Léa</span><span class="instruction-sep">·</span><span><b>Glissez</b> pour déplacer la vue</span><span class="instruction-sep">·</span><span><b>Molette</b> pour zoomer</span></div>',
-  '<div class="credit">LES TILLEULS · TRANCHE EXPÉRIMENTALE · MAISONS NON VISITABLES</div>',
   '<div id="toast" class="toast" role="status" aria-live="polite"></div>',
   '<div id="render-fallback" class="render-fallback" role="alert" hidden>La vue du quartier n’a pas pu se charger. Les commandes de simulation restent accessibles.</div>',
   '</div>'
 ].join('');
 
 const $ = id => document.getElementById(id);
+const panelButtons = [...document.querySelectorAll('[data-panel]')];
+const characterToggle = $('character-toggle');
+const gameMenu = $('game-menu');
+
+function showPanel(id) {
+  for (const button of panelButtons) {
+    const open = button.dataset.panel === id;
+    $(button.dataset.panel).hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+  }
+}
+
+function showMenu(open) {
+  gameMenu.hidden = !open;
+  characterToggle.setAttribute('aria-expanded', String(open));
+  if (!open) showPanel();
+}
+
+characterToggle.addEventListener('click', () => showMenu(gameMenu.hidden));
+for (const button of panelButtons) {
+  button.addEventListener('click', () => {
+    showPanel($(button.dataset.panel).hidden ? button.dataset.panel : undefined);
+  });
+}
+$('viewport').addEventListener('pointerdown', () => showMenu(false));
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || gameMenu.hidden || event.defaultPrevented) return;
+  event.preventDefault();
+  showMenu(false);
+  characterToggle.focus();
+});
+
 function notify(message){
   const box = $('toast');
   box.textContent = message;
@@ -174,6 +208,8 @@ function selectNeighbor(id) {
     return;
   }
   if(!peopleById[id])return;
+  showMenu(true);
+  showPanel('district-panel');
   openNeighbor=id;
   updateUI();
   $('greet-neighbor').focus();
