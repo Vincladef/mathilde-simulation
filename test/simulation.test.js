@@ -95,6 +95,55 @@ test('a queued greeting survives a paused save and resolves once after resuming'
   assert.equal(restored.events.filter(event=>event.text.includes('un salut')).length,1);
 });
 
+test('only one greeting per pair is rewarded for 60 minutes, even across a reload',()=>{
+  let world=makeWorld();
+  const inesKey=relationshipKey('lea','ines');
+  const noeKey=relationshipKey('lea','noe');
+  const greetNearby=(neighbor)=>{
+    const lea=resident(world,'lea'), other=resident(world,neighbor);
+    other.x=lea.x+1;
+    other.z=lea.z;
+    for (const actor of world.residents) actor.idle=0;
+    assert.ok(greet(world,'lea',neighbor));
+    tickWorld(world,1,()=>.5);
+  };
+
+  greetNearby('ines');
+  const firstGreeting=world.minute;
+  const social=resident(world,'lea').social;
+  const inesSocial=resident(world,'ines').social;
+  world=worldFromJSON(worldToJSON(world));
+  for(let i=0;i<3;i++)greetNearby('ines');
+  assert.equal(world.relations[inesKey],13);
+  assert.equal(world.lastGreetingByPair[inesKey],firstGreeting);
+  assert.ok(resident(world,'lea').social<social);
+  assert.ok(resident(world,'ines').social<inesSocial);
+  assert.match(resident(world,'lea').activity,/A déjà salué Inès/);
+  assert.equal(world.events.filter(event=>event.text.includes('Inès ont échangé un salut')).length,1);
+
+  greetNearby('noe');
+  assert.equal(world.relations[noeKey],13);
+  world.minute=firstGreeting+58;
+  greetNearby('ines');
+  assert.equal(world.relations[inesKey],13);
+  greetNearby('ines');
+  assert.equal(world.minute,firstGreeting+60);
+  assert.equal(world.relations[inesKey],16);
+  assert.equal(world.events.filter(event=>event.text.includes('Inès ont échangé un salut')).length,2);
+});
+
+test('an older save without greeting history still grants its first greeting',()=>{
+  const old=JSON.parse(worldToJSON(makeWorld()));
+  delete old.lastGreetingByPair;
+  const world=worldFromJSON(JSON.stringify(old));
+  const lea=resident(world,'lea'), ines=resident(world,'ines');
+  ines.x=lea.x+1;
+  ines.z=lea.z;
+  assert.ok(greet(world,'lea','ines'));
+  tickWorld(world,1,()=>.5);
+  assert.equal(world.relations[relationshipKey('lea','ines')],13);
+});
+
 test('pause prevents simulated time and needs from progressing',()=>{
   const world=makeWorld();
   chooseSpeed(world,0);

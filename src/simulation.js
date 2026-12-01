@@ -2,6 +2,7 @@ import { BENCHES, homeApproach, nearestWalkable, findRoute, segmentClear } from 
 // Coeur de la simulation, indépendant du rendu 3D.
 // Les valeurs représentent un prototype ; elles ne prétendent pas reproduire une simulation de vie complète.
 export const WORLD_VERSION = 1; // Save format v1 remains readable.
+const GREETING_INTERVAL_MINUTES = 60;
 export const RESIDENTS = [
   { id: 'lea', name: 'Léa', role: 'Votre personnage', home: [-18, 12], start: [-15, 8], color: '#d7856f', personality: 'Curieuse', autonomous: true },
   { id: 'noe', name: 'Noé', role: 'Voisin', home: [18, -13], start: [7, -4], color: '#678ba6', personality: 'Sociable', autonomous: true },
@@ -19,7 +20,8 @@ export function makeWorld() {
       action: null, activity: 'Observe le quartier', idle: p.id === 'lea' ? 0 : 100,
       memories: [], step: 0, route: null, routeGoal: null
     })),
-    relations: {}, events: [{ minute: 9 * 60, text: 'Bienvenue aux Tilleuls. La journée commence.' }]
+    relations: {}, lastGreetingByPair: {},
+    events: [{ minute: 9 * 60, text: 'Bienvenue aux Tilleuls. La journée commence.' }]
   };
 }
 export function resident(world, id) { return world.residents.find(p => p.id === id); }
@@ -115,8 +117,14 @@ function finishTalk(world,actor,other){
 }
 function finishGreeting(world,actor,other){
   const key=relationshipKey(actor.id,other.id);
-  const personName=RESIDENTS.find(p=>p.id===actor.id).name;
   const otherName=RESIDENTS.find(p=>p.id===other.id).name;
+  const lastGreeting=world.lastGreetingByPair[key];
+  if(lastGreeting!==undefined&&world.minute-lastGreeting<GREETING_INTERVAL_MINUTES){
+    actor.activity='A déjà salué '+otherName+' récemment';
+    return;
+  }
+  world.lastGreetingByPair[key]=world.minute;
+  const personName=RESIDENTS.find(p=>p.id===actor.id).name;
   world.relations[key]=clamp((world.relations[key]??10)+3);
   actor.social=clamp(actor.social+4);
   other.social=clamp(other.social+2);
@@ -247,6 +255,7 @@ export function worldToJSON(world) {
   return JSON.stringify({
     version: WORLD_VERSION, minute: world.minute, speed: world.speed,
     selectedId: world.selectedId, residents: world.residents.map(({route,routeGoal,...actor})=>actor), relations: world.relations,
+    lastGreetingByPair: world.lastGreetingByPair,
     events: world.events
   });
 }
@@ -292,6 +301,15 @@ export function worldFromJSON(serialized) {
       actor.idle = Number.isFinite(prev.idle) ? clamp(prev.idle, 0, 1000) : 0;
     }
     world.relations = saved.relations && typeof saved.relations === 'object' && !Array.isArray(saved.relations) ? saved.relations : {};
+    for (const [index, actor] of RESIDENTS.entries()) {
+      for (const other of RESIDENTS.slice(index + 1)) {
+        const key = relationshipKey(actor.id, other.id);
+        const minute = saved.lastGreetingByPair?.[key];
+        if (Number.isFinite(minute) && minute >= 0 && minute <= world.minute) {
+          world.lastGreetingByPair[key] = minute;
+        }
+      }
+    }
     world.events = Array.isArray(saved.events) ? saved.events.filter(e => typeof e.text === 'string').slice(0, 12) : world.events;
     return world;
   } catch { return makeWorld(); }
