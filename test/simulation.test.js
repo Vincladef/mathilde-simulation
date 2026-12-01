@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RESIDENTS, makeWorld, tickWorld, moveResident, talkTo, greet, resident,
+  returnHomeForMeal, cancelAction,
   chooseSpeed, worldToJSON, worldFromJSON, relationshipKey
 } from '../src/simulation.js';
 
@@ -155,6 +156,58 @@ test('pause prevents simulated time and needs from progressing',()=>{
   assert.equal(world.speed,3);
   tickWorld(world,1);
   assert.equal(world.minute,time+1);
+});
+
+test('a requested meal waits for play and completes once after resuming a saved trip',()=>{
+  const world=makeWorld(), lea=resident(world,'lea');
+  Object.assign(lea,{x:0,z:0,hunger:62});
+  chooseSpeed(world,0);
+  assert.ok(returnHomeForMeal(world,'lea'));
+  assert.equal(lea.activity,'Rentre pour manger');
+  tickWorld(world,2,()=>.5);
+  assert.equal(lea.hunger,62);
+  assert.equal(lea.x,0);
+  assert.equal(lea.z,0);
+
+  chooseSpeed(world,1);
+  tickWorld(world,1,()=>.5);
+  assert.ok(Math.hypot(lea.x,lea.z)>0);
+  assert.equal(lea.action.kind,'meal');
+  const restored=worldFromJSON(worldToJSON(world));
+  const traveler=resident(restored,'lea');
+  assert.equal(traveler.action.requested,true);
+  for(let i=0;i<20&&traveler.action?.kind==='meal';i++)tickWorld(restored,1,()=>.5);
+  assert.equal(traveler.activity,'Vient de manger');
+  assert.ok(traveler.hunger>95);
+  tickWorld(restored,2,()=>.5);
+  assert.equal(restored.events.filter(e=>e.text==='Léa a mangé à la maison à votre demande.').length,1);
+  assert.equal(traveler.memories.filter(m=>m.text==='A pris un repas à la maison').length,1);
+});
+
+test('canceling a requested meal before arrival leaves hunger and the journal alone',()=>{
+  const world=makeWorld(), lea=resident(world,'lea');
+  lea.hunger=62;
+  assert.ok(returnHomeForMeal(world,'lea'));
+  assert.ok(cancelAction(world,'lea'));
+  tickWorld(world,2,()=>.5);
+  assert.ok(lea.hunger<62);
+  assert.equal(lea.action,null);
+  assert.equal(world.events.some(e=>e.text.startsWith('Léa a mangé')),false);
+});
+
+test('a legacy meal in progress still finishes as an autonomous decision',()=>{
+  const world=makeWorld(), lea=resident(world,'lea');
+  lea.hunger=38;
+  lea.idle=24;
+  tickWorld(world,1,()=>.5);
+  assert.equal(lea.action.kind,'meal');
+  const saved=JSON.parse(worldToJSON(world));
+  delete saved.residents.find(p=>p.id==='lea').action.requested;
+  const restored=worldFromJSON(JSON.stringify(saved));
+  const traveler=resident(restored,'lea');
+  for(let i=0;i<20&&traveler.action?.kind==='meal';i++)tickWorld(restored,1,()=>.5);
+  assert.ok(traveler.hunger>80);
+  assert.ok(restored.events.some(e=>e.text==='Léa a choisi de rentrer manger.'));
 });
 
 test('actions can be overridden by a later player order',()=>{

@@ -51,6 +51,14 @@ export function moveResident(world,id,x,z){
   if(!actor)return false;
   return startAction(actor,{x,z},{kind:'walk'},'Se promène');
 }
+function startMeal(actor,home,requested=false){
+  return startAction(actor,homeApproach(home),{kind:'meal',requested},'Rentre pour manger');
+}
+export function returnHomeForMeal(world,id){
+  const actor=resident(world,id);
+  const person=RESIDENTS.find(p=>p.id===id);
+  return !!actor&&!!person&&startMeal(actor,person.home,true);
+}
 function approachNeighbor(world,speakerId,listenerId,kind){
   const a=resident(world,speakerId),b=resident(world,listenerId);
   if(!a||!b||a.id===b.id)return false;
@@ -143,11 +151,11 @@ function chooseAutonomousAction(world,actor,random){
   const preference=PERSONALITY_PREFERENCES[p.personality] ?? {socialThreshold:33,explorationSpan:22};
   let started=false;
   if(actor.hunger<40){
-    started=startAction(actor,homeApproach(p.home),{kind:'meal'},'Rentre pour manger');
+    started=startMeal(actor,p.home);
   } else if(actor.energy<45){
     started=restAtBench(world,actor.id);
   } else if(actor.hunger<55){
-    started=startAction(actor,homeApproach(p.home),{kind:'meal'},'Rentre pour manger');
+    started=startMeal(actor,p.home);
   } else if(actor.social<preference.socialThreshold){
     const others=world.residents.filter(v=>v.id!==actor.id&&!actor.memories.some(m=>m.kind==='conversation'&&m.valence===-1&&m.otherId===v.id&&Number.isFinite(m.minute)&&world.minute-m.minute>=0&&world.minute-m.minute<120));
     const friend=others[Math.floor(random()*others.length)]||others[0];
@@ -180,7 +188,9 @@ function arrival(world,actor){
     const name=RESIDENTS.find(p=>p.id===actor.id).name;
     actor.memories.unshift({minute:world.minute,text:'A pris un repas à la maison'});
     actor.memories=actor.memories.slice(0,8);
-    addEvent(world,name+' a choisi de rentrer manger.');
+    addEvent(world,action.requested
+      ? name+' a mangé à la maison à votre demande.'
+      : name+' a choisi de rentrer manger.');
   } else if(action?.kind==='rest'){
     actor.action={...action,phase:'resting'};
     actor.activity='Se repose sur un banc';
@@ -280,7 +290,7 @@ export function worldFromJSON(serialized) {
         ? nearestWalkable(prev.target.x,prev.target.z) : null;
       actor.action = isNeighborAction(prev.action) && RESIDENTS.some(p => p.id === prev.action.to && p.id !== actor.id)
         ? {kind:prev.action.kind,to:prev.action.to}
-        : prev.action?.kind === 'meal' ? {kind:'meal'}
+        : prev.action?.kind === 'meal' ? {kind:'meal',requested:prev.action.requested===true}
         : prev.action?.kind === 'walk' ? {kind:'walk'}
         : prev.action?.kind === 'rest' && BENCHES.some(b=>b.id===prev.action.benchId)
           ? {kind:'rest',benchId:prev.action.benchId,slotId:prev.action.slotId,phase:prev.action.phase==='resting'?'resting':'travel'} : null;

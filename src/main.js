@@ -1,7 +1,7 @@
 import './style.css';
 import {
   RESIDENTS, makeWorld, worldFromJSON, worldToJSON, tickWorld,
-  resident, talkTo, greet, moveResident, restAtBench, cancelAction, chooseSpeed, relationshipKey
+  resident, talkTo, greet, moveResident, returnHomeForMeal, restAtBench, cancelAction, chooseSpeed, relationshipKey
 } from './simulation.js';
 import { createNeighborhood } from './world3d.js';
 
@@ -48,7 +48,11 @@ root.innerHTML = [
   '  <div id="needs" data-testid="needs"></div>',
   '  <div class="separator"></div><div class="caps section-heading">EN CE MOMENT</div>',
   '  <div class="activity" id="player-activity"></div>',
-  '  <div class="action-controls"><button type="button" class="save-button" id="rest-bench">♧ &nbsp; Se reposer au banc</button><button type="button" class="save-button" id="cancel-action" aria-keyshortcuts="Escape">✕ &nbsp; Annuler l’activité</button></div>',
+  '  <div class="action-controls">',
+  '    <button type="button" class="save-button" id="return-meal">Rentrer manger</button>',
+  '    <button type="button" class="save-button" id="rest-bench">♧ &nbsp; Se reposer au banc</button>',
+  '    <button type="button" class="save-button" id="cancel-action" aria-keyshortcuts="Escape">✕ &nbsp; Annuler l’activité</button>',
+  '  </div>',
   '  <p class="muted">Espace : pause/reprise · 1/3 : vitesse · Échap : annuler</p><div class="separator"></div><div class="caps section-heading">SES SOUVENIRS</div>',
   '  <div class="memories" id="memories"></div>',
   '  <button type="button" class="save-button" id="save-game">◈ &nbsp; Sauvegarder la partie</button>',
@@ -204,6 +208,11 @@ $('person-actions').addEventListener('keydown',event=>{
   if(event.key!=='Escape')return;
   event.preventDefault();
   closeNeighbor();
+});
+$('return-meal').addEventListener('click',()=>{
+  if(returnHomeForMeal(world,'lea'))notify('Léa rentre chez elle pour manger.');
+  else notify('Léa ne peut pas rejoindre sa maison depuis cette position.');
+  updateUI();
 });
 $('rest-bench').addEventListener('click',()=>{
   if(restAtBench(world,'lea'))notify('Léa rejoint le banc pour récupérer son énergie.');
