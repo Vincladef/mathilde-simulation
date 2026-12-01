@@ -3,7 +3,7 @@ import {
   RESIDENTS, makeWorld, worldFromJSON, worldToJSON, tickWorld,
   resident, talkTo, greet, moveResident, returnHomeForMeal, restAtBench, cancelAction, chooseSpeed, relationshipKey
 } from './simulation.js';
-import { createNeighborhood } from './world3d.js';
+import { createNeighborhood } from './isometric.js';
 
 const qaMemory = new URLSearchParams(location.search).get('qa') === 'memory';
 const SAVE_KEY = qaMemory ? 'mathilde_qa_memory_v1' : 'mathilde_les_tilleuls_v1';
@@ -32,8 +32,7 @@ const root = document.querySelector('#app');
 
 root.innerHTML = [
   '<div class="game-shell">',
-  '<div id="viewport" class="viewport" aria-label="Quartier interactif en trois dimensions"></div>',
-  '<div class="vignette" aria-hidden="true"></div>',
+  '<div id="viewport" class="viewport" aria-label="Quartier interactif en vue isométrique"></div>',
   '<header class="topbar panel">',
   '  <div class="brand"><div class="brand-mark">M<span>·</span></div><div><div class="brand-over">SIMULATION DE VIE <span>/ EXPÉRIENCE 01</span></div><strong>Les Tilleuls</strong></div></div>',
   '  <div class="top-meta"><span class="live"><span class="live-dot"></span> PROTOTYPE JOUABLE</span>',
@@ -65,10 +64,10 @@ root.innerHTML = [
   '  <div id="neighbors" class="neighbors" data-testid="neighbors"></div>',
   '  <div id="person-actions" class="person-actions" hidden></div>',
   '</aside>',
-  '<div class="instructions panel"><span class="hint-dot">◉</span><span><b>Cliquez</b> pour déplacer Léa</span><span class="instruction-sep">·</span><span><b>Glissez</b> pour orienter la caméra</span><span class="instruction-sep">·</span><span><b>Molette</b> pour zoomer</span></div>',
+  '<div class="instructions panel"><span class="hint-dot">◉</span><span><b>Cliquez</b> pour déplacer Léa</span><span class="instruction-sep">·</span><span><b>Glissez</b> pour déplacer la vue</span><span class="instruction-sep">·</span><span><b>Molette</b> pour zoomer</span></div>',
   '<div class="credit">LES TILLEULS · TRANCHE EXPÉRIMENTALE · MAISONS NON VISITABLES</div>',
   '<div id="toast" class="toast" role="status" aria-live="polite"></div>',
-  '<div id="render-fallback" class="render-fallback" role="alert" hidden>Ce navigateur ne permet pas de lancer la scène 3D. Essayez un ordinateur avec WebGL activé. Les commandes de simulation restent accessibles.</div>',
+  '<div id="render-fallback" class="render-fallback" role="alert" hidden>La vue du quartier n’a pas pu se charger. Les commandes de simulation restent accessibles.</div>',
   '</div>'
 ].join('');
 
@@ -257,7 +256,7 @@ try {
     }
   });
 } catch(error) {
-  console.error('Échec du rendu 3D :',error);
+  console.error('Échec du rendu isométrique :',error);
   $('render-fallback').hidden=false;
 }
 updateUI();

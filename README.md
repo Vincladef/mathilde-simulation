@@ -23,7 +23,7 @@ Commandes : npm install ; npm run dev ; npm run test ; npm run build.
 La construction de production exécute les tests Node du moteur, puis Vite.
 
 - src/simulation.js : simulation déterministe testable, sans dépendance au rendu
-- src/world3d.js : scène Three.js et interactions souris
+- src/isometric.js et src/isometric-art.js : quartier isométrique 2.5D dessiné sur Canvas et interactions souris
 - src/main.js : interface, boucle d'animation, sauvegarde locale
 - src/style.css : présentation responsive
 - test/simulation.test.js : tests du noyau
@@ -31,7 +31,7 @@ La construction de production exécute les tests Node du moteur, puis Vite.
 ## Limites de cette version
 
 - Les bâtiments sont des éléments géométriques sans intérieur visitable.
-- Les avatars restent très stylisés ; la 3D réaliste constitue un objectif, pas une réussite actuelle.
+- Les décors et les avatars sont des illustrations originales dessinées par le moteur isométrique.
 - Les trajectoires ignorent encore les collisions avec les maisons ; une navigation adaptée est nécessaire.
 - Les souvenirs sont stockés mais n'influencent pas encore les choix de l'IA.
 - Les interactions sociales et les besoins restent simplifiés.

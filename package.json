@@ -10,8 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.0.0",
-    "three": "^0.181.0"
+    "@neondatabase/serverless": "^1.0.0"
   },
   "devDependencies": {
     "vite": "^6.3.5"
