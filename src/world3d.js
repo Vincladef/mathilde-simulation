@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RESIDENTS } from './simulation.js';
 import { HOUSES, TREES, BENCHES, FOUNTAIN } from './navigation.js';
+import { placeMarker } from './marker-layout.js';
 
 /** The rendering layer reads simulation state; it never invents game events. */
 export function createNeighborhood(host, world, { onGround, onPerson, onBench }) {
@@ -24,7 +25,7 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
   homeMarker.hidden = true;
   host.appendChild(homeMarker);
   const destination = new THREE.Vector3();
-  const viewSize = new THREE.Vector2();
+  const viewSize = { width: 0, height: 0 };
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 0, 0);
   controls.minDistance = 11;
@@ -205,16 +206,27 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
     if(delta<5)pick(evt);
   });
   renderer.domElement.addEventListener('pointercancel',()=>{pointerStart=null;});
-  let resizeObserver;
+  const panels = [...host.parentElement.querySelectorAll('.panel')];
+  let panelBounds = [];
   function resize(){
     const w=host.clientWidth,h=host.clientHeight;
     if(w<2||h<2)return;
-    camera.aspect=w/h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w,h,false);
+    if(w!==viewSize.width||h!==viewSize.height){
+      viewSize.width=w;
+      viewSize.height=h;
+      camera.aspect=w/h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w,h,false);
+    }
+    const origin=host.getBoundingClientRect();
+    panelBounds=panels.map(panel=>panel.getBoundingClientRect())
+      .filter(rect=>rect.width>0&&rect.height>0)
+      .map(({left,right,top,bottom})=>({left:left-origin.left,right:right-origin.left,
+        top:top-origin.top,bottom:bottom-origin.top}));
   }
-  resizeObserver=new ResizeObserver(resize);
+  const resizeObserver=new ResizeObserver(resize);
   resizeObserver.observe(host);
+  for(const panel of panels)resizeObserver.observe(panel);
   resize();
   function resetPose(model){
     model.rig.position.set(0,0,0);
@@ -269,10 +281,20 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
     destination.set(lea.target.x,.15,lea.target.z).project(camera);
     homeMarker.hidden=Math.abs(destination.x)>1||Math.abs(destination.y)>1||Math.abs(destination.z)>1;
     if(homeMarker.hidden)return;
-    renderer.getSize(viewSize);
-    const x=(destination.x+1)*viewSize.x/2;
-    const y=(1-destination.y)*viewSize.y/2;
-    homeMarker.style.transform=`translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, calc(-100% - 7px))`;
+    const anchor={x:Math.round((destination.x+1)*viewSize.width/2),y:Math.round((1-destination.y)*viewSize.height/2)};
+    const label={width:homeMarker.offsetWidth,height:homeMarker.offsetHeight};
+    const position=placeMarker(anchor,label,viewSize,panelBounds);
+    if(!position){
+      homeMarker.hidden=true;
+      return;
+    }
+    const dx=anchor.x-position.x-label.width/2;
+    const dy=(anchor.y-position.y-label.height/2)||(dx===0?1:0);
+    const edge=Math.min(label.width/(2*Math.abs(dx)),label.height/(2*Math.abs(dy)));
+    homeMarker.style.transform=`translate3d(${position.x}px, ${position.y}px, 0)`;
+    homeMarker.style.setProperty('--pointer-x',`${label.width/2+dx*edge-1}px`);
+    homeMarker.style.setProperty('--pointer-y',`${label.height/2+dy*edge-1}px`);
+    homeMarker.style.setProperty('--pointer-angle',`${Math.atan2(-dx,dy)}rad`);
   }
   function draw(){
     sync();
