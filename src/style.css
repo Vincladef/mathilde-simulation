@@ -12,6 +12,8 @@ button:focus-visible{outline:3px solid #477e8c;outline-offset:3px}
 .game-shell{width:100%;height:100%;position:relative;overflow:hidden;background:linear-gradient(180deg,#b6d5d0,#91bba8)}
 .viewport{position:absolute;inset:0;z-index:0}
 .viewport canvas{display:block;width:100%;height:100%;outline:none;cursor:crosshair;touch-action:none}
+.home-marker{position:absolute;top:0;left:0;pointer-events:none;white-space:nowrap;padding:6px 10px;border:1px solid #f4fbf7;border-radius:8px;background:#284d41;color:#fff;font-size:12px;font-weight:700;line-height:1.2;box-shadow:0 2px 6px #213c3755}
+.home-marker::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border:7px solid transparent;border-top-color:#284d41;border-bottom:0}
 .vignette{position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(0deg,rgba(13,40,35,.23),transparent 16%),linear-gradient(90deg,rgba(15,46,41,.05),transparent 35%,transparent 65%,rgba(15,46,41,.06))}
 .panel{background:rgba(251,251,245,.91);border:1px solid rgba(255,255,255,.82);backdrop-filter:blur(19px);-webkit-backdrop-filter:blur(19px);box-shadow:0 12px 45px rgba(27,65,58,.12);border-radius:16px}
 .topbar{position:absolute;top:21px;left:25px;right:25px;z-index:8;min-height:75px;padding:13px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px}

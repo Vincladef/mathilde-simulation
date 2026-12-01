@@ -18,6 +18,13 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.3;
   host.appendChild(renderer.domElement);
+  const homeMarker = document.createElement('span');
+  homeMarker.className = 'home-marker';
+  homeMarker.textContent = 'Maison de Léa';
+  homeMarker.hidden = true;
+  host.appendChild(homeMarker);
+  const destination = new THREE.Vector3();
+  const viewSize = new THREE.Vector2();
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 0, 0);
   controls.minDistance = 11;
@@ -253,16 +260,32 @@ export function createNeighborhood(host, world, { onGround, onPerson, onBench })
       model.lastX=actor.x;model.lastZ=actor.z;
     }
   }
+  function drawHomeMarker(){
+    const lea=world.residents.find(actor=>actor.id==='lea');
+    if(lea?.action?.kind!=='meal'||!lea.target){
+      homeMarker.hidden=true;
+      return;
+    }
+    destination.set(lea.target.x,.15,lea.target.z).project(camera);
+    homeMarker.hidden=Math.abs(destination.x)>1||Math.abs(destination.y)>1||Math.abs(destination.z)>1;
+    if(homeMarker.hidden)return;
+    renderer.getSize(viewSize);
+    const x=(destination.x+1)*viewSize.x/2;
+    const y=(1-destination.y)*viewSize.y/2;
+    homeMarker.style.transform=`translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, calc(-100% - 7px))`;
+  }
   function draw(){
     sync();
     controls.update();
     renderer.render(scene,camera);
+    drawHomeMarker();
   }
   function dispose(){
     resizeObserver.disconnect();
     controls.dispose();
     renderer.dispose();
     renderer.domElement.remove();
+    homeMarker.remove();
   }
   draw();
   return {draw,dispose,scene,renderer,camera};
